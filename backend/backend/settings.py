@@ -131,3 +131,6 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 INSTALLED_APPS += ["rest_framework", "corsheaders", "attendance"]
 MIDDLEWARE.insert(0, "corsheaders.middleware.CorsMiddleware")
 CORS_ALLOW_ALL_ORIGINS = True   # dev only
+
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"

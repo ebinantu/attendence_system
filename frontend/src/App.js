@@ -1,23 +1,21 @@
-import logo from './logo.svg';
-import './App.css';
+import React, { useState } from "react";
+import AddStudent from "./AddStudent";
+import RecognizeTest from "./RecognizeTest";
 
 function App() {
+  const [page, setPage] = useState("add");
+
   return (
-    <div className="App">
-      <header className="App-header">
-        <img src={logo} className="App-logo" alt="logo" />
-        <p>
-          Edit <code>src/App.js</code> and save to reload.
-        </p>
-        <a
-          className="App-link"
-          href="https://reactjs.org"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Learn React
-        </a>
-      </header>
+    <div style={{ padding: 20 }}>
+      <button onClick={() => setPage("add")}>Add Student</button>
+      <button onClick={() => setPage("recognize")} style={{ marginLeft: 10 }}>
+        Recognize Face
+      </button>
+
+      <hr />
+
+      {page === "add" && <AddStudent />}
+      {page === "recognize" && <RecognizeTest />}
     </div>
   );
 }
