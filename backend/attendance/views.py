@@ -1,88 +1,115 @@
-# attendance/views.py
-import os
-import numpy as np
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
-from django.conf import settings
-from .models import Student, Attendance
+from .models import Student
 from .serializers import StudentSerializer
-from .utils import extract_embedding_from_path
-from django.utils import timezone
+from insightface.app import FaceAnalysis
+import cv2, numpy as np
 
-# ------------------------------
-# Add Student API
-# ------------------------------
-@api_view(["POST"])
+app = FaceAnalysis(name="buffalo_l")
+app.prepare(ctx_id=0)
+
+def compute_embedding(image_path):
+    img = cv2.imread(image_path)
+    faces = app.get(img)
+    if len(faces) == 0:
+        return None
+    return faces[0].embedding.tolist()
+
+
+@api_view(['POST'])
 def add_student(request):
     serializer = StudentSerializer(data=request.data)
     if serializer.is_valid():
         student = serializer.save()
 
-        # Extract face embedding
-        if student.image:
-            embedding = extract_embedding_from_path(student.image.path)
-            if embedding:
-                student.face_embedding = embedding
-                student.save()
+        # compute embedding
+        embedding = compute_embedding(student.image.path)
+        if embedding is None:
+            student.delete()
+            return Response({"error": "Face not detected"}, status=400)
 
-        return Response(serializer.data, status=201)
+        student.embedding = embedding
+        student.save()
+
+        return Response({"message": "Student added successfully"}, status=201)
 
     return Response(serializer.errors, status=400)
 
-# ------------------------------
-# Cosine Similarity
-# ------------------------------
-def cos_sim(a, b):
-    a = np.array(a)
-    b = np.array(b)
-    return float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
 
-# ------------------------------
-# Recognize Face API
-# ------------------------------
-@api_view(["POST"])
-def recognize_image(request):
-    img_file = request.FILES.get("image")
-    if not img_file:
-        return Response({"error": "No image uploaded"}, status=400)
+@api_view(['GET'])
+def list_students(request):
+    students = Student.objects.all()
+    serializer = StudentSerializer(students, many=True)
+    return Response(serializer.data)
 
-    # Save temporary image
-    temp_path = os.path.join(settings.MEDIA_ROOT, "temp_frame.jpg")
+
+from .models import Student, Attendance
+from django.utils import timezone
+from rest_framework.parsers import MultiPartParser, FormParser
+import numpy as np
+
+@api_view(['POST'])
+def mark_attendance(request):
+    if "image" not in request.FILES:
+        return Response({"error": "Image not found"}, status=400)
+
+    image_file = request.FILES["image"]
+    temp_path = "media/temp_attendance.jpg"
+
+    # Save temp file
     with open(temp_path, "wb+") as f:
-        for chunk in img_file.chunks():
+        for chunk in image_file.chunks():
             f.write(chunk)
 
-    # Extract embedding
-    from .utils import extract_embedding_from_path
-    frame_emb = extract_embedding_from_path(temp_path)
-    os.remove(temp_path)
-
-    if frame_emb is None:
+    # Get embedding
+    img = cv2.imread(temp_path)
+    faces = app.get(img)
+    if len(faces) == 0:
         return Response({"error": "No face detected"}, status=400)
 
-    # Compare with all students
-    students = Student.objects.exclude(face_embedding=None)
-    best_student = None
-    best_score = 0
+    embedding = faces[0].embedding
 
-    for s in students:
-        score = cos_sim(frame_emb, s.face_embedding)
-        if score > best_score:
-            best_score = score
-            best_student = s
+    # Load all students
+    students = Student.objects.exclude(embedding=None)
 
-    # Threshold — tune later
-    THRESHOLD = 0.55
+    best_match = None
+    best_distance = 1e9
 
-    if best_student and best_score > THRESHOLD:
-        Attendance.objects.create(student=best_student)
-        return Response({
-            "status": "recognized",
-            "student": best_student.name,
-            "reg_no": best_student.reg_no,
-            "similarity": best_score,
-        })
+    # Compare embeddings
+    for student in students:
+        student_embed = np.array(student.embedding)
+        distance = np.linalg.norm(student_embed - embedding)
 
-    return Response({"status": "unknown"}, status=404)
+        if distance < best_distance:
+            best_distance = distance
+            best_match = student
 
+    # Accept only if within threshold
+    if best_distance > 1.2:
+        return Response({"error": "Face not recognized"}, status=400)
+
+    # Create attendance entry
+    Attendance.objects.create(student=best_match)
+
+    return Response({
+        "message": "Attendance marked",
+        "student": best_match.name,
+        "roll_number": best_match.roll_number,
+        "distance": float(best_distance)
+    })
+
+
+@api_view(['GET'])
+def attendance_list(request):
+    records = Attendance.objects.order_by("-timestamp")
+    data = [
+        {
+            "id": r.id,
+            "student": r.student.name,
+            "roll_number": r.student.roll_number,
+            "timestamp": r.timestamp
+        }
+        for r in records
+    ]
+    return Response(data)
