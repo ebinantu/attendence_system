@@ -1,43 +1,52 @@
+// src/pages/StudentList.js
 import React, { useEffect, useState } from "react";
-import axios from "axios";
+import { Link, useNavigate } from "react-router-dom";
+import api from "../api";
 
-function StudentList() {
+export default function StudentList() {
     const [students, setStudents] = useState([]);
-
-    useEffect(() => {
-        loadStudents();
-    }, []);
+    const nav = useNavigate();
 
     const loadStudents = async () => {
-        const res = await axios.get("http://127.0.0.1:8000/api/students/");
-        setStudents(res.data);
+        try {
+            const res = await api.get("/students/");
+            setStudents(res.data);
+        } catch (err) {
+            console.error(err);
+            setStudents([]);
+        }
+    };
+
+    useEffect(() => { loadStudents(); }, []);
+
+    const handleDelete = async (id) => {
+        if (!window.confirm("Delete this student?")) return;
+        try {
+            await api.delete(`/students/${id}/delete/`);
+            loadStudents();
+        } catch (err) {
+            alert("Delete failed");
+        }
     };
 
     return (
-        <div style={{ padding: "20px" }}>
-            <h2>All Students</h2>
-            <table border="1" cellPadding="10">
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Name</th>
-                        <th>Roll Number</th>
-                        <th>Photo</th>
-                    </tr>
-                </thead>
-
+        <div>
+            <h2>Students</h2>
+            <table border="1" cellPadding="8" style={{ background: "white" }}>
+                <thead><tr><th>ID</th><th>Name</th><th>Reg No</th><th>Photo</th><th>Actions</th></tr></thead>
                 <tbody>
-                    {students.map((s) => (
+                    {students.map(s => (
                         <tr key={s.id}>
                             <td>{s.id}</td>
                             <td>{s.name}</td>
                             <td>{s.reg_no}</td>
                             <td>
-                                <img
-                                    src={`http://127.0.0.1:8000${s.image}`}
-                                    width="60"
-                                    alt=""
-                                />
+                                {s.image ? <img src={`http://127.0.0.1:8000${s.image}`} alt={s.name} width="60" /> : "No Image"}
+                            </td>
+                            <td>
+                                <button onClick={() => nav(`/students/${s.id}`)}>View</button>{" "}
+                                <button onClick={() => nav(`/students/${s.id}/edit`)}>Edit</button>{" "}
+                                <button onClick={() => handleDelete(s.id)}>Delete</button>
                             </td>
                         </tr>
                     ))}
@@ -46,5 +55,3 @@ function StudentList() {
         </div>
     );
 }
-
-export default StudentList;
