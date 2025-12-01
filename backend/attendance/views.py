@@ -58,66 +58,118 @@ def cosine_similarity(a, b):
 
 
 # ---------------- Add student (multiple photos) ----------------
-@api_view(["POST"])
+@api_view(['POST'])
 def add_student(request):
     """
-    Expects form-data:
-      - name
-      - reg_no
-      - images (multiple files)  --> key name "images"
-    Saves Student, creates StudentPhoto rows, computes and stores embeddings.
+    Create a student with multiple images.
+    Expected fields: name, reg_no, student_id (optional), password (optional), images[] (files)
     """
-    name = request.data.get("name")
-    reg_no = request.data.get("reg_no")
-    images = request.FILES.getlist("images")
-
-    if not name or not reg_no or not images:
-        return Response({"error": "name, reg_no and images (multiple) are required"}, status=status.HTTP_400_BAD_REQUEST)
-
-    # create student
-    student = Student.objects.create(name=name, reg_no=reg_no)
-
-    created_photos = []
     try:
-        for i, img_file in enumerate(images):
-            # Save uploaded file to StudentPhoto.image using Django File API
-            filename = f"{reg_no}_{i}.jpg"
-            photo = StudentPhoto(student=student)
-            # img_file is an UploadedFile — use File() wrapper
-            photo.image.save(filename, File(img_file), save=False)
-            photo.save()
+        name = request.data.get('name')
+        reg_no = request.data.get('reg_no')
+        student_id = request.data.get('student_id')
+        password = request.data.get('password')
+        
+        if not name or not reg_no:
+            return Response({'error': 'Name and registration number are required'}, status=400)
 
-            # compute embedding from saved file path
-            emb = compute_embedding_from_path(photo.image.path)
-            if emb is None:
-                # cleanup and abort
-                raise ValueError(f"No face detected in image {i+1}")
+        images = request.FILES.getlist('images')
+        if len(images) == 0:
+            return Response({'error': 'At least one image is required'}, status=400)
 
-            photo.embedding = emb
-            photo.save()
-            created_photos.append(photo)
+        # Create student
+        student = Student.objects.create(name=name, reg_no=reg_no)
+        
+        # Set portal credentials if provided
+        if student_id and password:
+            student.student_id = student_id
+            student.set_password(password)
+        
+        # Store photos, compute embeddings, and set first one as representative image
+        first_image = True
+        saved_count = 0
+        
+        for img in images:
+            photo = StudentPhoto.objects.create(student=student, image=img)
+            
+            # Compute face embedding for recognition
+            embedding = compute_embedding_from_path(photo.image.path)
+            if embedding:
+                photo.embedding = embedding
+                photo.save()
+                saved_count += 1
+            
+            # Set the first image as the student's representative image
+            if first_image:
+                student.image = img
+                first_image = False
+        
+        student.save()
 
-        # optionally set representative image on Student if none
-        if created_photos and not student.image:
-            # set first photo as student's image
-            first = created_photos[0]
-            # copy file into Student.image (point to same path)
-            # use Student.image.save with open file
-            with open(first.image.path, "rb") as f:
-                student.image.save(os.path.basename(first.image.name), File(f), save=True)
+        response_data = {
+            'success': True,
+            'message': f'Student added successfully with {saved_count} face embeddings',
+            'student': {
+                'id': student.id,
+                'name': student.name,
+                'reg_no': student.reg_no,
+                'image': student.image.url if student.image else None
+            }
+        }
+        
+        # Add portal credentials if they were set
+        if student_id and password:
+            response_data['portal_login'] = {
+                'student_id': student_id,
+                'password': password
+            }
 
-        return Response({"message": "Student added successfully", "id": student.id}, status=status.HTTP_201_CREATED)
+        return Response(response_data, status=201)
 
     except Exception as e:
-        # cleanup: delete created photos and student
-        for p in created_photos:
-            try:
-                p.image.delete(save=False)
-                p.delete()
-            except Exception:
-                pass
-        student.delete()
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({'error': str(e)}, status=400)
+
+
+# ---------------- Update student ----------------
+@api_view(['POST', 'PUT'])
+def update_student(request, id):
+    """
+    Update student information
+    Expected fields: name, reg_no, student_id (optional), password (optional)
+    """
+    try:
+        student = Student.objects.get(id=id)
+        
+        # Update basic info
+        if 'name' in request.data:
+            student.name = request.data['name']
+        if 'reg_no' in request.data:
+            student.reg_no = request.data['reg_no']
+        
+        # Update portal credentials if provided
+        if 'student_id' in request.data and request.data['student_id']:
+            student.student_id = request.data['student_id']
+        
+        if 'password' in request.data and request.data['password']:
+            student.set_password(request.data['password'])
+        
+        student.save()
+        
+        return Response({
+            'success': True,
+            'message': 'Student updated successfully',
+            'student': {
+                'id': student.id,
+                'name': student.name,
+                'reg_no': student.reg_no,
+                'student_id': student.student_id
+            }
+        }, status=200)
+        
+    except Student.DoesNotExist:
+        return Response({'error': 'Student not found'}, status=404)
+    except Exception as e:
+        return Response({'error': str(e)}, status=400)
 
 
 # ---------------- Mark attendance ----------------
@@ -243,56 +295,6 @@ def delete_student(request, id):
     return Response({"message": "Student deleted successfully"})
 
 
-# ---------------- Update student (name/reg_no and optional additional images) ----------------
-@api_view(["PUT", "PATCH"])
-def update_student(request, id):
-    try:
-        student = Student.objects.get(id=id)
-    except Student.DoesNotExist:
-        return Response({"error": "Student not found"}, status=status.HTTP_404_NOT_FOUND)
-
-    # update basic fields
-    student.name = request.data.get("name", student.name)
-    student.reg_no = request.data.get("reg_no", student.reg_no)
-    student.save()
-
-    # if additional images are provided, save them (key: images)
-    images = request.FILES.getlist("images")
-    created = []
-    if images:
-        try:
-            for i, img_file in enumerate(images):
-                filename = f"{student.reg_no}_extra_{i}.jpg"
-                photo = StudentPhoto(student=student)
-                photo.image.save(filename, File(img_file), save=False)
-                photo.save()
-
-                emb = compute_embedding_from_path(photo.image.path)
-                if emb is None:
-                    raise ValueError("No face detected in one of the new images")
-
-                photo.embedding = emb
-                photo.save()
-                created.append(photo)
-
-            # if no representative student.image set, assign first new photo
-            if not student.image and created:
-                with open(created[0].image.path, "rb") as f:
-                    student.image.save(os.path.basename(created[0].image.name), File(f), save=True)
-
-        except Exception as e:
-            # rollback any created photos on failure
-            for p in created:
-                try:
-                    p.image.delete(save=False)
-                    p.delete()
-                except Exception:
-                    pass
-            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-
-    return Response({"message": "Student updated successfully"})
-
-
 # ---------------- Dashboard stats ----------------
 @api_view(["GET"])
 def dashboard_stats(request):
@@ -379,3 +381,342 @@ def analyze_faces(request):
         })
 
     return Response({"faces": results})
+
+
+# ==================== STUDENT MODULE ENDPOINTS ====================
+
+# ---------------- Student Login ----------------
+@api_view(["POST"])
+def student_login(request):
+    """
+    Student login with student_id and password
+    Returns student info and simple token (student_id for now)
+    """
+    student_id = request.data.get("student_id")
+    password = request.data.get("password")
+    
+    if not student_id or not password:
+        return Response({"error": "student_id and password required"}, status=status.HTTP_400_BAD_REQUEST)
+    
+    try:
+        student = Student.objects.get(student_id=student_id)
+        if student.check_password(password):
+            return Response({
+                "message": "Login successful",
+                "student": {
+                    "id": student.id,
+                    "name": student.name,
+                    "reg_no": student.reg_no,
+                    "student_id": student.student_id,
+                },
+                "token": student.student_id  # Simple token for demo
+            })
+        else:
+            return Response({"error": "Invalid credentials"}, status=status.HTTP_401_UNAUTHORIZED)
+    except Student.DoesNotExist:
+        return Response({"error": "Invalid credentials"}, status=status.HTTP_401_UNAUTHORIZED)
+
+
+# ---------------- Quick Mark Attendance (No Auth) ----------------
+@api_view(["POST"])
+def quick_mark_attendance(request):
+    """
+    Quick attendance marking via face recognition (no login required)
+    Checks time windows and marks accordingly
+    """
+    from .models import AttendanceWindow
+    from datetime import datetime, time, timedelta
+    
+    if "image" not in request.FILES:
+        return Response({"error": "No image uploaded"}, status=status.HTTP_400_BAD_REQUEST)
+
+    # Save temporary file
+    temp_path = os.path.join(MEDIA_ROOT, "temp_quick_attendance.jpg")
+    try:
+        with open(temp_path, "wb+") as f:
+            for chunk in request.FILES["image"].chunks():
+                f.write(chunk)
+
+        frame_emb = compute_embedding_from_path(temp_path)
+        if frame_emb is None:
+            return Response({
+                "success": False,
+                "error": "No face detected",
+                "feedback": "unknown"
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        frame_vec = normalize(frame_emb)
+
+        # Find best match
+        photos = StudentPhoto.objects.exclude(embedding=None).select_related("student")
+        best_sim = -1.0
+        best_student = None
+
+        for photo in photos:
+            try:
+                s_emb = photo.embedding
+                sim = cosine_similarity(frame_vec, s_emb)
+            except Exception:
+                continue
+
+            if sim > best_sim:
+                best_sim = sim
+                best_student = photo.student
+
+        SIM_THRESHOLD = 0.55
+
+        if best_student is None or best_sim < SIM_THRESHOLD:
+            return Response({
+                "success": False,
+                "error": "Face not recognized",
+                "feedback": "unknown",
+                "similarity": float(best_sim)
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Check if already marked today
+        today = now().date()
+        existing = Attendance.objects.filter(student=best_student, timestamp__date=today).first()
+        
+        if existing:
+            return Response({
+                "success": True,
+                "message": "Already marked today",
+                "student": best_student.name,
+                "feedback": "success",
+                "already_marked": True
+            })
+
+        # Check time windows
+        current_time = now().time()
+        current_weekday = now().weekday()
+        
+        active_windows = AttendanceWindow.objects.filter(is_active=True)
+        matching_window = None
+        is_late = False
+        
+        for window in active_windows:
+            # Check day of week
+            days = [int(d) for d in window.days_of_week.split(',')]
+            if current_weekday not in days:
+                continue
+                
+            # Check if within window
+            if window.start_time <= current_time <= window.end_time:
+                matching_window = window
+                # Check if late
+                grace_end = (datetime.combine(today, window.start_time) + 
+                           timedelta(minutes=window.grace_period_minutes)).time()
+                if current_time > grace_end:
+                    is_late = True
+                break
+        
+        # Create attendance record
+        entry_type = 'LATE' if is_late else 'ON_TIME'
+        feedback_type = 'late' if is_late else 'success'
+        
+        Attendance.objects.create(
+            student=best_student,
+            entry_type=entry_type,
+            is_late=is_late,
+            attendance_window=matching_window
+        )
+
+        return Response({
+            "success": True,
+            "message": "Attendance marked successfully",
+            "student": best_student.name,
+            "reg_no": best_student.reg_no,
+            "feedback": feedback_type,
+            "is_late": is_late,
+            "similarity": float(best_sim)
+        })
+
+    finally:
+        try:
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
+        except Exception:
+            pass
+
+
+# ---------------- Student Dashboard Stats ----------------
+@api_view(["GET"])
+def student_dashboard(request):
+    """
+    Returns attendance stats for logged-in student
+    Query params: student_id (from token)
+    """
+    student_id = request.query_params.get("student_id")
+    
+    if not student_id:
+        return Response({"error": "student_id required"}, status=status.HTTP_400_BAD_REQUEST)
+    
+    try:
+        student = Student.objects.get(student_id=student_id)
+    except Student.DoesNotExist:
+        return Response({"error": "Student not found"}, status=status.HTTP_404_NOT_FOUND)
+    
+    from datetime import timedelta
+    today = now().date()
+    week_start = today - timedelta(days=today.weekday())
+    month_start = today.replace(day=1)
+    
+    # Today's attendance
+    today_attendance = Attendance.objects.filter(
+        student=student,
+        timestamp__date=today
+    ).first()
+    
+    # Week stats
+    week_count = Attendance.objects.filter(
+        student=student,
+        timestamp__date__gte=week_start,
+        timestamp__date__lte=today
+    ).count()
+    
+    # Month stats
+    month_count = Attendance.objects.filter(
+        student=student,
+        timestamp__date__gte=month_start,
+        timestamp__date__lte=today
+    ).count()
+    
+    # Calculate approximate percentages (assuming 5 days/week, ~22 days/month)
+    days_in_week = (today - week_start).days + 1
+    week_percentage = (week_count / min(days_in_week, 7)) * 100 if days_in_week > 0 else 0
+    
+    days_in_month = today.day
+    month_percentage = (month_count / days_in_month) * 100 if days_in_month > 0 else 0
+    
+    # Recent attendance
+    recent_records = Attendance.objects.filter(student=student).order_by('-timestamp')[:10]
+    from .serializers import AttendanceDetailSerializer
+    recent_data = AttendanceDetailSerializer(recent_records, many=True).data
+    
+    return Response({
+        "student": {
+            "id": student.id,
+            "name": student.name,
+            "reg_no": student.reg_no,
+            "student_id": student.student_id
+        },
+        "today": {
+            "marked": today_attendance is not None,
+            "timestamp": today_attendance.timestamp if today_attendance else None,
+            "entry_type": today_attendance.entry_type if today_attendance else None,
+            "is_late": today_attendance.is_late if today_attendance else False
+        },
+        "week": {
+            "count": week_count,
+            "percentage": round(week_percentage, 1)
+        },
+        "month": {
+            "count": month_count,
+            "percentage": round(month_percentage, 1)
+        },
+        "recent_attendance": recent_data
+    })
+
+
+# ---------------- Student Attendance History ----------------
+@api_view(["GET"])
+def student_attendance_history(request):
+    """
+    Returns full attendance history for student
+    Query params: student_id, month (optional), year (optional)
+    """
+    student_id = request.query_params.get("student_id")
+    month = request.query_params.get("month")  # 1-12
+    year = request.query_params.get("year")
+    
+    if not student_id:
+        return Response({"error": "student_id required"}, status=status.HTTP_400_BAD_REQUEST)
+    
+    try:
+        student = Student.objects.get(student_id=student_id)
+    except Student.DoesNotExist:
+        return Response({"error": "Student not found"}, status=status.HTTP_404_NOT_FOUND)
+    
+    records = Attendance.objects.filter(student=student)
+    
+    # Filter by month/year if provided
+    if month and year:
+        records = records.filter(timestamp__month=int(month), timestamp__year=int(year))
+    elif year:
+        records = records.filter(timestamp__year=int(year))
+    
+    records = records.order_by('-timestamp')
+    
+    from .serializers import AttendanceDetailSerializer
+    data = AttendanceDetailSerializer(records, many=True).data
+    
+    return Response({
+        "student": student.name,
+        "total_records": records.count(),
+        "records": data
+    })
+
+
+# ---------------- Submit Special Entry Request ----------------
+@api_view(["POST"])
+def submit_special_entry(request):
+    """
+    Student submits excuse/special entry request
+    Expects: student_id, date, category, reason, attachment (optional)
+    """
+    from .models import SpecialEntryRequest
+    from .serializers import SpecialEntryRequestSerializer
+    
+    student_id = request.data.get("student_id")
+    
+    if not student_id:
+        return Response({"error": "student_id required"}, status=status.HTTP_400_BAD_REQUEST)
+    
+    try:
+        student = Student.objects.get(student_id=student_id)
+    except Student.DoesNotExist:
+        return Response({"error": "Student not found"}, status=status.HTTP_404_NOT_FOUND)
+    
+    data = request.data.copy()
+    data['student'] = student.id
+    
+    serializer = SpecialEntryRequestSerializer(data=data)
+    if serializer.is_valid():
+        serializer.save()
+        return Response({
+            "message": "Special entry request submitted successfully",
+            "request": serializer.data
+        }, status=status.HTTP_201_CREATED)
+    
+    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+# ---------------- Student's Special Entry Requests ----------------
+@api_view(["GET"])
+def student_special_entries(request):
+    """
+    Returns all special entry requests for a student
+    Query params: student_id
+    """
+    from .models import SpecialEntryRequest
+    from .serializers import SpecialEntryRequestSerializer
+    
+    student_id = request.query_params.get("student_id")
+    
+    if not student_id:
+        return Response({"error": "student_id required"}, status=status.HTTP_400_BAD_REQUEST)
+    
+    try:
+        student = Student.objects.get(student_id=student_id)
+    except Student.DoesNotExist:
+        return Response({"error": "Student not found"}, status=status.HTTP_404_NOT_FOUND)
+    
+    requests = SpecialEntryRequest.objects.filter(student=student).order_by('-created_at')
+    serializer = SpecialEntryRequestSerializer(requests, many=True)
+    
+    return Response({
+        "student": student.name,
+        "total_requests": requests.count(),
+        "requests": serializer.data
+    })
+

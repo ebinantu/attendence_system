@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Camera Test</title>
+</head>
+<body style="font-family: Arial; padding: 40px; text-align: center;">
+    <h2>Camera Access Test</h2>
+    <button onclick="testCamera()" style="padding: 15px 30px; font-size: 16px; cursor: pointer; background: #4CAF50; color: white; border: none; border-radius: 4px;">
+        Test Camera
+    </button>
+    <div id="status" style="margin-top: 20px; font-size: 18px;"></div>
+    <video id="video" autoplay playsinline style="margin-top: 20px; max-width: 640px; display: none; border: 2px solid #ddd;"></video>
+
+    <script>
+        async function testCamera() {
+            const status = document.getElementById('status');
+            const video = document.getElementById('video');
+            
+            try {
+                status.innerHTML = '🔄 Requesting camera access...';
+                
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: "user" } 
+                });
+                
+                video.srcObject = stream;
+                video.style.display = 'block';
+                status.innerHTML = '✅ Camera access granted! Your camera is working.';
+                status.style.color = 'green';
+                
+            } catch (error) {
+                status.innerHTML = `❌ Error: ${error.name} - ${error.message}`;
+                status.style.color = 'red';
+                
+                console.error('Camera error details:', error);
+                
+                if (error.name === 'NotAllowedError') {
+                    status.innerHTML += '<br><br>Please allow camera access in your browser settings.';
+                } else if (error.name === 'NotFoundError') {
+                    status.innerHTML += '<br><br>No camera found on your device.';
+                } else if (error.name === 'NotReadableError') {
+                    status.innerHTML += '<br><br>Camera is already in use by another application.';
+                }
+            }
+        }
+    </script>
+</body>
+</html>
