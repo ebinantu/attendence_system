@@ -253,7 +253,18 @@ def list_students(request):
 # ---------------- Attendance list ----------------
 @api_view(["GET"])
 def attendance_list(request):
+    # Get query parameters for filtering
+    month = request.GET.get('month')  # Expected format: 1-12
+    year = request.GET.get('year')    # Expected format: YYYY
+    
     records = Attendance.objects.select_related("student").order_by("-timestamp")
+    
+    # Apply filtering if month/year provided
+    if year:
+        records = records.filter(timestamp__year=int(year))
+    if month:
+        records = records.filter(timestamp__month=int(month))
+    
     data = []
     for r in records:
         data.append({
@@ -263,6 +274,8 @@ def attendance_list(request):
             "reg_no": r.student.reg_no,
             "timestamp": r.timestamp,
             "status": r.status,
+            "entry_type": r.entry_type,
+            "is_late": r.is_late,
         })
     return Response(data)
 

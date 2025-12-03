@@ -2,6 +2,7 @@ from django.urls import path
 from . import views
 from . import admin_views
 from . import window_views
+from . import download_views
 
 urlpatterns = [
     path('mark/', views.mark_attendance, name='mark_attendance'),
@@ -28,6 +29,7 @@ urlpatterns = [
     path('admin/special-entries/', admin_views.admin_special_entries),
     path('admin/special-entry/<int:entry_id>/approve/', admin_views.approve_special_entry),
     path('admin/special-entry/<int:entry_id>/reject/', admin_views.reject_special_entry),
+    path('admin/attendance/download/', download_views.download_attendance),
     
     # Attendance window endpoints
     path('admin/attendance-window/', window_views.get_attendance_window),
