@@ -3,6 +3,7 @@ from . import views
 from . import admin_views
 from . import window_views
 from . import download_views
+from . import teacher_views
 
 urlpatterns = [
     path('mark/', views.mark_attendance, name='mark_attendance'),
@@ -35,4 +36,25 @@ urlpatterns = [
     path('admin/attendance-window/', window_views.get_attendance_window),
     path('admin/attendance-window/update/', window_views.update_attendance_window),
     path('attendance-window/check/', window_views.check_attendance_window),
+    
+    # Department endpoints
+    path('departments/', teacher_views.list_departments),
+    path('departments/add/', teacher_views.add_department),
+    path('departments/<int:id>/', teacher_views.get_department),
+    path('departments/<int:id>/update/', teacher_views.update_department),
+    path('departments/<int:id>/delete/', teacher_views.delete_department),
+    
+    # Teacher management endpoints (admin)
+    path('teachers/', teacher_views.list_teachers),
+    path('teachers/add/', teacher_views.add_teacher),
+    path('teachers/<int:id>/', teacher_views.get_teacher),
+    path('teachers/<int:id>/update/', teacher_views.update_teacher),
+    path('teachers/<int:id>/delete/', teacher_views.delete_teacher),
+    path('teachers/<int:id>/students/', teacher_views.get_teacher_students),
+    
+    # Teacher authentication & features
+    path('teacher/login/', teacher_views.teacher_login),
+    path('teacher/dashboard/', teacher_views.teacher_dashboard),
+    path('teacher/my-students/', teacher_views.my_students),
+    path('teacher/attendance-history/', teacher_views.teacher_attendance_history),
 ]

@@ -66,8 +66,11 @@ export default function QuickAttendance() {
 
         const video = videoRef.current;
         video.onloadedmetadata = () => {
-            canvasRef.current.width = video.videoWidth;
-            canvasRef.current.height = video.videoHeight;
+            // Set canvas to match the displayed video size (640px width)
+            const displayWidth = 640;
+            const scale = displayWidth / video.videoWidth;
+            canvasRef.current.width = displayWidth;
+            canvasRef.current.height = video.videoHeight * scale;
         };
 
         setIsScanning(true);
@@ -115,22 +118,32 @@ export default function QuickAttendance() {
     // Draw bounding boxes on canvas
     const drawBoxes = (faces) => {
         const canvas = canvasRef.current;
+        const video = videoRef.current;
         const ctx = canvas.getContext("2d");
         ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Calculate scale factor to convert from video dimensions to display dimensions
+        const scale = canvas.width / video.videoWidth;
 
         faces.forEach(face => {
             const [x1, y1, x2, y2] = face.bbox;
             const isMatched = face.matched;
 
+            // Scale the coordinates to match the display size
+            const scaledX1 = x1 * scale;
+            const scaledY1 = y1 * scale;
+            const scaledX2 = x2 * scale;
+            const scaledY2 = y2 * scale;
+
             // Draw box
             ctx.strokeStyle = isMatched ? "#4CAF50" : "#f44336";
             ctx.lineWidth = 3;
-            ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+            ctx.strokeRect(scaledX1, scaledY1, scaledX2 - scaledX1, scaledY2 - scaledY1);
 
             // Draw name label
             ctx.font = "20px Arial";
             ctx.fillStyle = isMatched ? "#4CAF50" : "#f44336";
-            ctx.fillText(face.name, x1, y1 - 10);
+            ctx.fillText(face.name, scaledX1, scaledY1 - 10);
 
             // Update last recognized info
             if (isMatched && face.name !== "Unknown") {
@@ -138,7 +151,7 @@ export default function QuickAttendance() {
                     name: face.name,
                     time: new Date()
                 });
-                setMessage(`✓ Recognized: ${face.name} `);
+                setMessage(`✓ Recognized: ${face.name}`);
                 setFeedback("success");
             }
         });
@@ -146,19 +159,24 @@ export default function QuickAttendance() {
 
     // Mark attendance with current recognized face
     const markAttendanceNow = async () => {
-        // Check window status first
-        if (windowStatus && !windowStatus.can_mark_attendance) {
-            setMessage(`⚠ ${windowStatus.message} `);
-            setFeedback("warning");
-            return;
-        }
-
         if (!lastRecognized) {
             setMessage("⚠ No face recognized yet. Please wait for recognition.");
             setFeedback("warning");
             return;
         }
 
+        // Check window status
+        if (windowStatus && !windowStatus.can_mark_attendance) {
+            setMessage(`⚠ ${windowStatus.message}`);
+            setFeedback("warning");
+            return;
+        }
+
+        await submitAttendance();
+    };
+
+    // Submit attendance
+    const submitAttendance = async () => {
         setLoading(true);
         setMessage("Processing attendance...");
 
@@ -223,11 +241,12 @@ export default function QuickAttendance() {
 
     return (
         <div style={{ padding: "20px", maxWidth: "800px", margin: "0 auto" }}>
+
             <h2 style={{ textAlign: "center", marginBottom: "10px" }}>
                 Quick Attendance Marking
             </h2>
             <p style={{ textAlign: "center", color: "#666", marginBottom: "30px" }}>
-                No login required • Live face detection with bounding boxes
+                No login required • Live face detection
             </p>
 
             {/* Window Status Display */}
@@ -249,21 +268,27 @@ export default function QuickAttendance() {
                 </div>
             )}
 
+
             {/* Control Buttons */}
             <div style={{ marginBottom: "20px", display: "flex", gap: "10px", flexWrap: "wrap" }}>
                 {!isCameraOn && (
-                    <button onClick={startCamera} style={{
-                        padding: "12px 24px",
-                        backgroundColor: "#4CAF50",
-                        color: "white",
-                        border: "none",
-                        borderRadius: "6px",
-                        cursor: "pointer",
-                        fontWeight: "500"
-                    }}>
+                    <button
+                        onClick={startCamera}
+                        disabled={windowStatus && !windowStatus.can_mark_attendance}
+                        style={{
+                            padding: "12px 24px",
+                            backgroundColor: (windowStatus && !windowStatus.can_mark_attendance) ? "#cccccc" : "#4CAF50",
+                            color: "white",
+                            border: "none",
+                            borderRadius: "6px",
+                            cursor: (windowStatus && !windowStatus.can_mark_attendance) ? "not-allowed" : "pointer",
+                            fontWeight: "500",
+                            opacity: (windowStatus && !windowStatus.can_mark_attendance) ? 0.6 : 1
+                        }}>
                         📷 Start Camera
                     </button>
                 )}
+
 
                 {isCameraOn && !isScanning && (
                     <button onClick={startScanning} style={{

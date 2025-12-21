@@ -5,7 +5,8 @@ import numpy as np
 from django.conf import settings
 from django.core.files import File
 from django.core.files.base import ContentFile
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, parser_classes
+from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.response import Response
 from rest_framework import status
 
@@ -80,6 +81,14 @@ def add_student(request):
         # Create student
         student = Student.objects.create(name=name, reg_no=reg_no)
         
+        # Set department and teacher if provided
+        department = request.data.get('department')
+        teacher = request.data.get('teacher')
+        if department:
+            student.department_id = department
+        if teacher:
+            student.teacher_id = teacher
+        
         # Set portal credentials if provided
         if student_id and password:
             student.student_id = student_id
@@ -135,7 +144,7 @@ def add_student(request):
 def update_student(request, id):
     """
     Update student information
-    Expected fields: name, reg_no, student_id (optional), password (optional)
+    Expected fields: name, reg_no, student_id (optional), password (optional), department (optional), teacher (optional)
     """
     try:
         student = Student.objects.get(id=id)
@@ -145,6 +154,19 @@ def update_student(request, id):
             student.name = request.data['name']
         if 'reg_no' in request.data:
             student.reg_no = request.data['reg_no']
+        
+        # Update department and teacher
+        if 'department' in request.data:
+            if request.data['department']:
+                student.department_id = request.data['department']
+            else:
+                student.department = None
+        
+        if 'teacher' in request.data:
+            if request.data['teacher']:
+                student.teacher_id = request.data['teacher']
+            else:
+                student.teacher = None
         
         # Update portal credentials if provided
         if 'student_id' in request.data and request.data['student_id']:
@@ -162,7 +184,9 @@ def update_student(request, id):
                 'id': student.id,
                 'name': student.name,
                 'reg_no': student.reg_no,
-                'student_id': student.student_id
+                'student_id': student.student_id,
+                'department': student.department_id,
+                'teacher': student.teacher_id
             }
         }, status=200)
         
@@ -170,6 +194,7 @@ def update_student(request, id):
         return Response({'error': 'Student not found'}, status=404)
     except Exception as e:
         return Response({'error': str(e)}, status=400)
+
 
 
 # ---------------- Mark attendance ----------------
@@ -732,4 +757,3 @@ def student_special_entries(request):
         "total_requests": requests.count(),
         "requests": serializer.data
     })
-

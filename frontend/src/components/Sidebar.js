@@ -71,6 +71,18 @@ export default function Sidebar() {
                     </Link>
                 </div>
 
+                <div style={{ marginBottom: '8px' }}>
+                    <Link to="/teachers" style={linkStyle("/teachers")}>
+                        <span>Teachers</span>
+                    </Link>
+                </div>
+
+                <div style={{ marginBottom: '8px' }}>
+                    <Link to="/add-teacher" style={linkStyle("/add-teacher")}>
+                        <span>Add Teacher</span>
+                    </Link>
+                </div>
+
                 <div style={{
                     margin: '20px 0 12px 0',
                     padding: '0 8px',
@@ -134,6 +146,6 @@ export default function Sidebar() {
                     Use the Calendar View to see student attendance patterns over time.
                 </div>
             </nav>
-        </aside>
+        </aside >
     );
 }

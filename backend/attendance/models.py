@@ -6,6 +6,49 @@ import os
 def student_photo_path(instance, filename):
     return os.path.join("students", filename)
 
+
+class Department(models.Model):
+    """Department/Class for organizing teachers and students"""
+    name = models.CharField(max_length=100, unique=True)
+    code = models.CharField(max_length=20, unique=True)
+    description = models.TextField(blank=True, null=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        ordering = ['name']
+    
+    def __str__(self):
+        return f"{self.name} ({self.code})"
+
+
+class Teacher(models.Model):
+    """Teacher model with authentication"""
+    name = models.CharField(max_length=100)
+    email = models.EmailField(unique=True)
+    username = models.CharField(max_length=50, unique=True)
+    password = models.CharField(max_length=255)  # hashed password
+    department = models.ForeignKey(Department, on_delete=models.SET_NULL, null=True, blank=True, related_name='teachers')
+    phone = models.CharField(max_length=15, blank=True, null=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        ordering = ['name']
+    
+    def set_password(self, raw_password):
+        """Hash and set password"""
+        self.password = make_password(raw_password)
+    
+    def check_password(self, raw_password):
+        """Verify password"""
+        return check_password(raw_password, self.password)
+    
+    def __str__(self):
+        return f"{self.name} ({self.username})"
+
+
 class Student(models.Model):
     name = models.CharField(max_length=100)
     reg_no = models.CharField(max_length=50, unique=True)
@@ -19,6 +62,10 @@ class Student(models.Model):
 
     # Not required, embeddings stored per-photo
     face_embedding = models.JSONField(null=True, blank=True)
+    
+    # Department and Teacher assignment
+    department = models.ForeignKey(Department, on_delete=models.SET_NULL, null=True, blank=True, related_name='students')
+    teacher = models.ForeignKey(Teacher, on_delete=models.SET_NULL, null=True, blank=True, related_name='students')
     
     created_at = models.DateTimeField(auto_now_add=True, null=True)
 

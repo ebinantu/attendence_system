@@ -11,14 +11,43 @@ export default function EditStudent() {
         name: "",
         reg_no: "",
         student_id: "",
-        password: ""
+        password: "",
+        department: "",
+        teacher: ""
     });
+    const [departments, setDepartments] = useState([]);
+    const [teachers, setTeachers] = useState([]);
+    const [filteredTeachers, setFilteredTeachers] = useState([]);
     const [message, setMessage] = useState("");
     const [messageType, setMessageType] = useState("");
 
     useEffect(() => {
         loadStudent();
+        loadDepartmentsAndTeachers();
     }, [id]);
+
+    // Filter teachers when department changes
+    useEffect(() => {
+        if (student.department) {
+            const teachersInDept = teachers.filter(t => t.department === parseInt(student.department));
+            setFilteredTeachers(teachersInDept);
+        } else {
+            setFilteredTeachers([]);
+        }
+    }, [student.department, teachers]);
+
+    const loadDepartmentsAndTeachers = async () => {
+        try {
+            const [deptRes, teacherRes] = await Promise.all([
+                api.get('/departments/'),
+                api.get('/teachers/')
+            ]);
+            setDepartments(deptRes.data);
+            setTeachers(teacherRes.data);
+        } catch (err) {
+            console.error('Failed to load data:', err);
+        }
+    };
 
     const loadStudent = async () => {
         try {
@@ -29,6 +58,8 @@ export default function EditStudent() {
                     name: foundStudent.name,
                     reg_no: foundStudent.reg_no,
                     student_id: foundStudent.student_id || "",
+                    department: foundStudent.department || "",
+                    teacher: foundStudent.teacher || "",
                     password: ""
                 });
             } else {
@@ -57,6 +88,12 @@ export default function EditStudent() {
             }
             if (student.password) {
                 formData.append("password", student.password);
+            }
+            if (student.department) {
+                formData.append("department", student.department);
+            }
+            if (student.teacher) {
+                formData.append("teacher", student.teacher);
             }
 
             await api.post(`/students/${id}/update/`, formData);
@@ -163,6 +200,81 @@ export default function EditStudent() {
                             }}
                         />
                     </div>
+
+                    <hr style={{ margin: "30px 0", borderColor: "#e0e0e0" }} />
+
+                    <h3 style={{ marginTop: 0, marginBottom: "20px", color: "#333" }}>
+                        Department & Teacher Assignment
+                    </h3>
+
+                    {/* Department Selection */}
+                    <div style={{ marginBottom: "20px" }}>
+                        <label style={{
+                            display: "block",
+                            marginBottom: "8px",
+                            fontWeight: "500",
+                            color: "#333"
+                        }}>
+                            Department
+                        </label>
+                        <select
+                            value={student.department}
+                            onChange={(e) => setStudent({ ...student, department: e.target.value })}
+                            style={{
+                                width: "100%",
+                                padding: "12px",
+                                fontSize: "14px",
+                                border: "1px solid #ccc",
+                                borderRadius: "6px",
+                                boxSizing: "border-box"
+                            }}
+                        >
+                            <option value="">No Department</option>
+                            {departments.map(dept => (
+                                <option key={dept.id} value={dept.id}>
+                                    {dept.name} ({dept.code})
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
+                    {/* Teacher Selection */}
+                    {student.department && (
+                        <div style={{ marginBottom: "30px" }}>
+                            <label style={{
+                                display: "block",
+                                marginBottom: "8px",
+                                fontWeight: "500",
+                                color: "#333"
+                            }}>
+                                Assign to Teacher
+                            </label>
+                            <select
+                                value={student.teacher}
+                                onChange={(e) => setStudent({ ...student, teacher: e.target.value })}
+                                style={{
+                                    width: "100%",
+                                    padding: "12px",
+                                    fontSize: "14px",
+                                    border: "1px solid #ccc",
+                                    borderRadius: "6px",
+                                    boxSizing: "border-box"
+                                }}
+                            >
+                                <option value="">No Teacher</option>
+                                {filteredTeachers.map(t => (
+                                    <option key={t.id} value={t.id}>
+                                        {t.name} ({t.username})
+                                    </option>
+                                ))}
+                            </select>
+                            {filteredTeachers.length === 0 && (
+                                <p style={{ marginTop: "6px", fontSize: "12px", color: "#f44336" }}>
+                                    No teachers assigned to this department
+                                </p>
+                            )}
+                        </div>
+                    )}
 
                     <hr style={{ margin: "30px 0", borderColor: "#e0e0e0" }} />
 

@@ -1,13 +1,19 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import axios from "axios";
 import Webcam from "react-webcam";
 import { useNavigate } from "react-router-dom";
+import api from "../api";
 
 function AddStudent() {
     const [name, setName] = useState("");
     const [regNo, setRegNo] = useState("");
     const [studentId, setStudentId] = useState("");
     const [password, setPassword] = useState("");
+    const [department, setDepartment] = useState("");
+    const [teacher, setTeacher] = useState("");
+    const [departments, setDepartments] = useState([]);
+    const [teachers, setTeachers] = useState([]);
+    const [filteredTeachers, setFilteredTeachers] = useState([]);
     const [enablePortalAccess, setEnablePortalAccess] = useState(false);
     const [images, setImages] = useState([]);
     const [message, setMessage] = useState("");
@@ -17,6 +23,41 @@ function AddStudent() {
     const navigate = useNavigate();
 
     const webcamRef = useRef(null);
+
+    // Load departments and teachers
+    useEffect(() => {
+        loadDepartmentsAndTeachers();
+    }, []);
+
+    // Filter teachers when department changes
+    useEffect(() => {
+        if (department) {
+            const teachersInDept = teachers.filter(t => t.department === parseInt(department));
+            setFilteredTeachers(teachersInDept);
+            // Auto-select teacher if only one in department
+            if (teachersInDept.length === 1) {
+                setTeacher(teachersInDept[0].id.toString());
+            } else {
+                setTeacher("");
+            }
+        } else {
+            setFilteredTeachers([]);
+            setTeacher("");
+        }
+    }, [department, teachers]);
+
+    const loadDepartmentsAndTeachers = async () => {
+        try {
+            const [deptRes, teacherRes] = await Promise.all([
+                api.get('/departments/'),
+                api.get('/teachers/')
+            ]);
+            setDepartments(deptRes.data);
+            setTeachers(teacherRes.data);
+        } catch (err) {
+            console.error('Failed to load data:', err);
+        }
+    };
 
     const captureImages = async (count = 10, interval = 500) => {
         if (capturing) return;
@@ -50,6 +91,10 @@ function AddStudent() {
         const formData = new FormData();
         formData.append("name", name);
         formData.append("reg_no", regNo);
+
+        // Add department and teacher
+        if (department) formData.append("department", department);
+        if (teacher) formData.append("teacher", teacher);
 
         // Add portal credentials if enabled
         if (enablePortalAccess) {
@@ -224,6 +269,63 @@ function AddStudent() {
                         }}
                     />
                 </div>
+
+                {/* Department Selection */}
+                <div style={{ marginBottom: "20px" }}>
+                    <label style={{ display: "block", marginBottom: "8px", fontWeight: "500" }}>
+                        Department (Optional)
+                    </label>
+                    <select
+                        value={department}
+                        onChange={e => setDepartment(e.target.value)}
+                        style={{
+                            width: "100%",
+                            padding: "12px",
+                            border: "1px solid #ccc",
+                            borderRadius: "4px",
+                            fontSize: "14px"
+                        }}
+                    >
+                        <option value="">Select Department</option>
+                        {departments.map(dept => (
+                            <option key={dept.id} value={dept.id}>
+                                {dept.name} ({dept.code})
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                {/* Teacher Selection */}
+                {department && (
+                    <div style={{ marginBottom: "25px" }}>
+                        <label style={{ display: "block", marginBottom: "8px", fontWeight: "500" }}>
+                            Assign to Teacher (Optional)
+                        </label>
+                        <select
+                            value={teacher}
+                            onChange={e => setTeacher(e.target.value)}
+                            style={{
+                                width: "100%",
+                                padding: "12px",
+                                border: "1px solid #ccc",
+                                borderRadius: "4px",
+                                fontSize: "14px"
+                            }}
+                        >
+                            <option value="">Select Teacher</option>
+                            {filteredTeachers.map(t => (
+                                <option key={t.id} value={t.id}>
+                                    {t.name} ({t.username})
+                                </option>
+                            ))}
+                        </select>
+                        {filteredTeachers.length === 0 && (
+                            <p style={{ margin: "5px 0 0 0", fontSize: "12px", color: "#f44336" }}>
+                                No teachers assigned to this department
+                            </p>
+                        )}
+                    </div>
+                )}
 
                 {/* Portal Access Toggle */}
                 <div style={{ marginBottom: "20px", padding: "15px", backgroundColor: "#f5f5f5", borderRadius: "6px" }}>

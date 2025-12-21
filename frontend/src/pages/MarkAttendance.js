@@ -36,8 +36,11 @@ export default function MarkAttendance() {
 
         const video = videoRef.current;
         video.onloadedmetadata = () => {
-            canvasRef.current.width = video.videoWidth;
-            canvasRef.current.height = video.videoHeight;
+            // Set canvas to match the displayed video size (640px width)
+            const displayWidth = 640;
+            const scale = displayWidth / video.videoWidth;
+            canvasRef.current.width = displayWidth;
+            canvasRef.current.height = video.videoHeight * scale;
         };
 
         intervalRef.current = setInterval(() => captureFrame(), 450);
@@ -79,19 +82,30 @@ export default function MarkAttendance() {
     // ---------------- Draw Bounding Boxes ----------------
     const drawBoxes = faces => {
         const canvas = canvasRef.current;
+        const video = videoRef.current;
         const ctx = canvas.getContext("2d");
 
         ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+        // Calculate scale factor to convert from video dimensions to display dimensions
+        const scale = canvas.width / video.videoWidth;
+
         faces.forEach(face => {
             const [x1, y1, x2, y2] = face.bbox;
+
+            // Scale the coordinates to match the display size
+            const scaledX1 = x1 * scale;
+            const scaledY1 = y1 * scale;
+            const scaledX2 = x2 * scale;
+            const scaledY2 = y2 * scale;
+
             ctx.strokeStyle = face.matched ? "green" : "red";
             ctx.lineWidth = 3;
-            ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+            ctx.strokeRect(scaledX1, scaledY1, scaledX2 - scaledX1, scaledY2 - scaledY1);
 
             ctx.font = "20px Arial";
             ctx.fillStyle = face.matched ? "green" : "red";
-            ctx.fillText(face.name, x1, y1 - 10);
+            ctx.fillText(face.name, scaledX1, scaledY1 - 10);
         });
     };
 

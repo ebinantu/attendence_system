@@ -73,15 +73,16 @@ export default function StudentList() {
     // CSV Download function
     const handleDownloadCSV = () => {
         // Create CSV content
-        const headers = ['Index', 'Name', 'Registration No', 'Student ID', 'Photos Count', 'Created Date', 'Status'];
+        const headers = ['Index', 'Name', 'Registration No', 'Student ID', 'Department', 'Photos Count', 'Created Date', 'Status'];
         const csvRows = [headers.join(',')];
 
         filteredStudents.forEach((student, index) => {
             const row = [
                 index + 1,
-                `"${student.name}"`, // Quotes to handle commas in names
+                `"${student.name}"`,
                 student.reg_no,
                 student.student_id || 'N/A',
+                student.department_name || 'Not Assigned',
                 student.photos?.length || 0,
                 student.created_at ? new Date(student.created_at).toLocaleDateString('en-IN') : 'N/A',
                 'Active'
@@ -343,6 +344,15 @@ export default function StudentList() {
                                     }}>
                                         Photos
                                     </th>
+                                    <th style={{
+                                        padding: "15px",
+                                        textAlign: "left",
+                                        borderBottom: "2px solid #ddd",
+                                        fontWeight: "600",
+                                        color: "#333"
+                                    }}>
+                                        Department
+                                    </th>
                                     <th
                                         onClick={() => handleSort('created_at')}
                                         style={{
@@ -460,6 +470,11 @@ export default function StudentList() {
                                             }}>
                                                 {s.photos?.length || 0} image{s.photos?.length !== 1 ? 's' : ''}
                                             </span>
+                                        </td>
+
+                                        {/* Department */}
+                                        <td style={{ padding: "14px 15px", color: "#666" }}>
+                                            {s.department_name || <span style={{ color: "#ccc" }}>Not Assigned</span>}
                                         </td>
 
                                         {/* Created Date */}

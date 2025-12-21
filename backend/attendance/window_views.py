@@ -134,7 +134,7 @@ def check_attendance_window(request):
             })
         
         # Check if within time window
-        if window.start_time <= current_time <= window.end_time:
+        if window.start_time <= current_time < window.end_time:
             # Within window - check if late
             grace_end = datetime.combine(now.date(), window.start_time)
             grace_end = grace_end.replace(
