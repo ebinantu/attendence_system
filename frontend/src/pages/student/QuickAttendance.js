@@ -285,7 +285,7 @@ export default function QuickAttendance() {
                             fontWeight: "500",
                             opacity: (windowStatus && !windowStatus.can_mark_attendance) ? 0.6 : 1
                         }}>
-                        📷 Start Camera
+                        Start Camera
                     </button>
                 )}
 

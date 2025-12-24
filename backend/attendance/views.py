@@ -246,7 +246,7 @@ def mark_attendance(request):
         # avoid duplicate marking for same day
         today = now().date()
         if not Attendance.objects.filter(student=best_student, timestamp__date=today).exists():
-            Attendance.objects.create(student=best_student)
+            Attendance.objects.create(student=best_student, timestamp=now())
 
         return Response({
             "message": "Attendance marked",
@@ -405,7 +405,7 @@ def analyze_faces(request):
             # mark attendance once per day
             today = now().date()
             if not Attendance.objects.filter(student=best_student, timestamp__date=today).exists():
-                Attendance.objects.create(student=best_student)
+                Attendance.objects.create(student=best_student, timestamp=now())
 
         else:
             name = "Unknown"
@@ -554,6 +554,7 @@ def quick_mark_attendance(request):
         
         Attendance.objects.create(
             student=best_student,
+            timestamp=now(),
             entry_type=entry_type,
             is_late=is_late,
             attendance_window=matching_window

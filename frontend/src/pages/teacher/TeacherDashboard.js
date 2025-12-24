@@ -51,40 +51,6 @@ export default function TeacherDashboard() {
 
     return (
         <div style={{ padding: '20px', maxWidth: '1400px', margin: '0 auto' }}>
-            {/* Header */}
-            <div style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '30px',
-                flexWrap: 'wrap',
-                gap: '15px'
-            }}>
-                <div>
-                    <h1 style={{ margin: '0 0 5px 0', fontSize: '32px', color: '#333' }}>
-                        Welcome, {stats.teacher_name}! 👋
-                    </h1>
-                    <p style={{ margin: 0, color: '#666', fontSize: '16px' }}>
-                        {stats.department} • Teacher Dashboard
-                    </p>
-                </div>
-                <button
-                    onClick={handleLogout}
-                    style={{
-                        padding: '10px 24px',
-                        backgroundColor: '#f44336',
-                        color: 'white',
-                        border: 'none',
-                        borderRadius: '6px',
-                        cursor: 'pointer',
-                        fontSize: '14px',
-                        fontWeight: '500'
-                    }}
-                >
-                    Logout
-                </button>
-            </div>
-
             {/* Stats Cards */}
             <div style={{
                 display: 'grid',
@@ -100,7 +66,7 @@ export default function TeacherDashboard() {
                     border: '1px solid #e0e0e0',
                     boxShadow: '0 2px 8px rgba(0,0,0,0.05)'
                 }}>
-                    <div style={{ fontSize: '40px', marginBottom: '10px' }}>👥</div>
+
                     <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#333', marginBottom: '5px' }}>
                         {stats.total_students}
                     </div>
@@ -115,7 +81,7 @@ export default function TeacherDashboard() {
                     border: '1px solid #e0e0e0',
                     boxShadow: '0 2px 8px rgba(0,0,0,0.05)'
                 }}>
-                    <div style={{ fontSize: '40px', marginBottom: '10px' }}>✅</div>
+
                     <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#4CAF50', marginBottom: '5px' }}>
                         {stats.today_attendance}
                     </div>
@@ -130,7 +96,7 @@ export default function TeacherDashboard() {
                     border: '1px solid #e0e0e0',
                     boxShadow: '0 2px 8px rgba(0,0,0,0.05)'
                 }}>
-                    <div style={{ fontSize: '40px', marginBottom: '10px' }}>📋</div>
+
                     <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#FF9800', marginBottom: '5px' }}>
                         {stats.pending_requests}
                     </div>
@@ -158,11 +124,10 @@ export default function TeacherDashboard() {
                             gap: '8px'
                         }}
                     >
-                        <span style={{ fontSize: '18px' }}>👨‍🎓</span>
                         View My Students
                     </button>
                     <button
-                        onClick={() => navigate('/teacher/attendance-history')}
+                        onClick={() => navigate('/teacher/attendance-report')}
                         style={{
                             padding: '12px 24px',
                             backgroundColor: '#4CAF50',
@@ -177,11 +142,10 @@ export default function TeacherDashboard() {
                             gap: '8px'
                         }}
                     >
-                        <span style={{ fontSize: '18px' }}>📊</span>
                         Attendance Reports
                     </button>
                     <button
-                        onClick={() => navigate('/manage-requests')}
+                        onClick={() => navigate('/teacher/manage-requests')}
                         style={{
                             padding: '12px 24px',
                             backgroundColor: '#FF9800',
@@ -196,7 +160,6 @@ export default function TeacherDashboard() {
                             gap: '8px'
                         }}
                     >
-                        <span style={{ fontSize: '18px' }}>📝</span>
                         Manage Requests ({stats.pending_requests})
                     </button>
                 </div>

@@ -87,7 +87,17 @@ export default function StudentProfile() {
                         Edit Profile
                     </button>
                     <button
-                        onClick={() => navigate("/students")}
+                        onClick={() => {
+                            // Role-based navigation
+                            const adminToken = localStorage.getItem('adminToken');
+                            const teacherToken = localStorage.getItem('teacherToken');
+
+                            if (teacherToken) {
+                                navigate("/teacher/students");
+                            } else {
+                                navigate("/students");
+                            }
+                        }}
                         style={{
                             padding: "10px 20px",
                             backgroundColor: "#666",

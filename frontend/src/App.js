@@ -2,6 +2,7 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Layout from "./components/Layout";
 import StudentLayout from "./components/StudentLayout";
+import TeacherLayout from "./components/TeacherLayout";
 
 import Dashboard from "./pages/Dashboard";
 import AddStudent from "./pages/AddStudent";
@@ -25,6 +26,11 @@ import MySpecialEntries from "./pages/student/MySpecialEntries";
 // Teacher Module
 import TeacherLogin from "./pages/teacher/TeacherLogin";
 import TeacherDashboard from "./pages/teacher/TeacherDashboard";
+import TeacherStudents from "./pages/teacher/TeacherStudents";
+import TeacherStudentDetail from "./pages/teacher/TeacherStudentDetail";
+import TeacherAttendanceReport from "./pages/teacher/TeacherAttendanceReport";
+import TeacherManageRequests from "./pages/teacher/TeacherManageRequests";
+import TeacherMarkAttendance from "./pages/teacher/TeacherMarkAttendance";
 import TeacherList from "./pages/admin/TeacherList";
 import AddTeacher from "./pages/admin/AddTeacher";
 import EditTeacher from "./pages/admin/EditTeacher";
@@ -43,7 +49,6 @@ function App() {
         <Route path="/students" element={<Layout><StudentList /></Layout>} />
         <Route path="/student/:id" element={<Layout><StudentProfile /></Layout>} />
         <Route path="/edit-student/:id" element={<Layout><EditStudent /></Layout>} />
-        {/* Mark Attendance removed from admin - use student quick attendance instead */}
         <Route path="/attendance-history" element={<Layout><AttendanceHistory /></Layout>} />
         <Route path="/admin-calendar" element={<Layout><AdminCalendar /></Layout>} />
         <Route path="/manage-requests" element={<Layout><ManageRequests /></Layout>} />
@@ -63,9 +68,14 @@ function App() {
         <Route path="/student/special-entry-form" element={<StudentLayout><SpecialEntryForm /></StudentLayout>} />
         <Route path="/student/special-entries" element={<StudentLayout><MySpecialEntries /></StudentLayout>} />
 
-        {/* Teacher Routes (No layout for login, will add TeacherLayout later) */}
+        {/* Teacher Routes with Teacher Layout */}
         <Route path="/teacher/login" element={<TeacherLogin />} />
-        <Route path="/teacher/dashboard" element={<TeacherDashboard />} />
+        <Route path="/teacher/dashboard" element={<TeacherLayout><TeacherDashboard /></TeacherLayout>} />
+        <Route path="/teacher/students" element={<TeacherLayout><TeacherStudents /></TeacherLayout>} />
+        <Route path="/teacher/student/:id" element={<TeacherLayout><TeacherStudentDetail /></TeacherLayout>} />
+        <Route path="/teacher/attendance-report" element={<TeacherLayout><TeacherAttendanceReport /></TeacherLayout>} />
+        <Route path="/teacher/manage-requests" element={<TeacherLayout><TeacherManageRequests /></TeacherLayout>} />
+        <Route path="/teacher/mark-attendance" element={<TeacherLayout><TeacherMarkAttendance /></TeacherLayout>} />
       </Routes>
     </BrowserRouter>
   );

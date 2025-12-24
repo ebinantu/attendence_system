@@ -57,4 +57,8 @@ urlpatterns = [
     path('teacher/dashboard/', teacher_views.teacher_dashboard),
     path('teacher/my-students/', teacher_views.my_students),
     path('teacher/attendance-history/', teacher_views.teacher_attendance_history),
+    path('teacher/mark-attendance/', teacher_views.teacher_mark_attendance),
+    path('teacher/special-entries/', teacher_views.teacher_special_entries),
+    path('teacher/special-entry/<int:entry_id>/approve/', teacher_views.teacher_approve_special_entry),
+    path('teacher/special-entry/<int:entry_id>/reject/', teacher_views.teacher_reject_special_entry),
 ]

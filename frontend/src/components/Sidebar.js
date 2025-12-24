@@ -141,7 +141,7 @@ export default function Sidebar() {
                     color: '#95a5a6'
                 }}>
                     <div style={{ marginBottom: '8px', color: '#ecf0f1', fontWeight: '500' }}>
-                        💡 Quick Tip
+                        Quick Tip
                     </div>
                     Use the Calendar View to see student attendance patterns over time.
                 </div>

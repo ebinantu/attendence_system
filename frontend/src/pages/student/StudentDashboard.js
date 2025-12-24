@@ -89,7 +89,7 @@ export default function StudentDashboard() {
                             cursor: "pointer"
                         }}
                     >
-                        📅 Calendar View
+                        Calendar View
                     </button>
                     <button
                         onClick={() => navigate("/student/special-entries")}
@@ -102,20 +102,7 @@ export default function StudentDashboard() {
                             cursor: "pointer"
                         }}
                     >
-                        📝 My Requests
-                    </button>
-                    <button
-                        onClick={handleLogout}
-                        style={{
-                            padding: "10px 20px",
-                            backgroundColor: "#f44336",
-                            color: "white",
-                            border: "none",
-                            borderRadius: "4px",
-                            cursor: "pointer"
-                        }}
-                    >
-                        Logout
+                        My Requests
                     </button>
                 </div>
             </div>

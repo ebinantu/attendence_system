@@ -258,3 +258,208 @@ def teacher_attendance_history(request):
     
     except Teacher.DoesNotExist:
         return Response({'error': 'Teacher not found'}, status=status.HTTP_404_NOT_FOUND)
+
+
+@api_view(['POST'])
+def teacher_mark_attendance(request):
+    """Manually mark attendance for a student (teacher only)"""
+    teacher_id = request.data.get('teacher_id')
+    student_id = request.data.get('student_id')
+    date_str = request.data.get('date')  # Format: YYYY-MM-DD
+    time_str = request.data.get('time')  # Format: HH:MM
+    notes = request.data.get('notes', '')
+    
+    if not teacher_id or not student_id or not date_str or not time_str:
+        return Response({
+            'error': 'Teacher ID, Student ID, date, and time are required'
+        }, status=status.HTTP_400_BAD_REQUEST)
+    
+    try:
+        teacher = Teacher.objects.get(id=teacher_id)
+        student = Student.objects.get(id=student_id)
+        
+        # Verify student belongs to this teacher
+        if student.teacher != teacher:
+            return Response({
+                'error': 'Student not assigned to this teacher'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        # Parse date and time
+        from datetime import datetime
+        import pytz
+        
+        date_obj = datetime.strptime(date_str, '%Y-%m-%d').date()
+        time_obj = datetime.strptime(time_str, '%H:%M').time()
+        
+        # Combine date and time with timezone
+        ist = pytz.timezone('Asia/Kolkata')
+        timestamp = ist.localize(datetime.combine(date_obj, time_obj))
+        
+        # Check if attendance already exists for this date
+        existing = Attendance.objects.filter(
+            student=student,
+            timestamp__date=date_obj
+        ).first()
+        
+        if existing:
+            return Response({
+                'error': 'Attendance already marked for this date',
+                'existing_timestamp': existing.timestamp.isoformat()
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Create attendance record
+        attendance = Attendance.objects.create(
+            student=student,
+            timestamp=timestamp,
+            entry_type='MANUAL',
+            notes=f"Manually marked by {teacher.name}. {notes}".strip()
+        )
+        
+        return Response({
+            'success': True,
+            'message': 'Attendance marked successfully',
+            'attendance_id': attendance.id,
+            'timestamp': attendance.timestamp.isoformat()
+        }, status=status.HTTP_201_CREATED)
+        
+    except Teacher.DoesNotExist:
+        return Response({'error': 'Teacher not found'}, status=status.HTTP_404_NOT_FOUND)
+    except Student.DoesNotExist:
+        return Response({'error': 'Student not found'}, status=status.HTTP_404_NOT_FOUND)
+    except ValueError as e:
+        return Response({'error': f'Invalid date/time format: {str(e)}'}, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['GET'])
+def teacher_special_entries(request):
+    """Get special entry requests for teacher's students"""
+    teacher_id = request.GET.get('teacher_id')
+    status_filter = request.GET.get('status')  # Optional: PENDING, APPROVED, REJECTED
+    
+    if not teacher_id:
+        return Response({'error': 'Teacher ID required'}, status=status.HTTP_400_BAD_REQUEST)
+    
+    try:
+        teacher = Teacher.objects.get(id=teacher_id)
+        
+        from .models import SpecialEntryRequest
+        from .serializers import SpecialEntryRequestSerializer
+        
+        # Get special entries for teacher's students
+        requests_qs = SpecialEntryRequest.objects.filter(
+            student__teacher=teacher
+        ).select_related('student').order_by('-created_at')
+        
+        # Apply status filter if provided
+        if status_filter and status_filter in ['PENDING', 'APPROVED', 'REJECTED']:
+            requests_qs = requests_qs.filter(status=status_filter)
+        
+        serializer = SpecialEntryRequestSerializer(requests_qs, many=True)
+        return Response(serializer.data)
+        
+    except Teacher.DoesNotExist:
+        return Response({'error': 'Teacher not found'}, status=status.HTTP_404_NOT_FOUND)
+
+
+@api_view(['POST'])
+def teacher_approve_special_entry(request, entry_id):
+    """Approve a special entry request (teacher only)"""
+    teacher_id = request.data.get('teacher_id')
+    
+    if not teacher_id:
+        return Response({'error': 'Teacher ID required'}, status=status.HTTP_400_BAD_REQUEST)
+    
+    try:
+        teacher = Teacher.objects.get(id=teacher_id)
+        
+        from .models import SpecialEntryRequest
+        entry = SpecialEntryRequest.objects.select_related('student').get(id=entry_id)
+        
+        # Verify student belongs to this teacher
+        if entry.student.teacher != teacher:
+            return Response({
+                'error': 'Entry does not belong to your student'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        # Check if already processed
+        if entry.status != 'PENDING':
+            return Response({
+                'error': f'Entry already {entry.status.lower()}'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Approve the entry
+        entry.status = 'APPROVED'
+        entry.reviewed_at = timezone.now()
+        entry.save()
+        
+        # Create attendance record
+        Attendance.objects.create(
+            student=entry.student,
+            timestamp=entry.date,
+            entry_type='SPECIAL',
+            notes=f"Special entry approved by {teacher.name}. Reason: {entry.reason}"
+        )
+        
+        from .serializers import SpecialEntryRequestSerializer
+        serializer = SpecialEntryRequestSerializer(entry)
+        return Response({
+            'success': True,
+            'message': 'Special entry approved',
+            'entry': serializer.data
+        })
+        
+    except Teacher.DoesNotExist:
+        return Response({'error': 'Teacher not found'}, status=status.HTTP_404_NOT_FOUND)
+    except Exception as e:
+        from .models import SpecialEntryRequest
+        if not SpecialEntryRequest.objects.filter(id=entry_id).exists():
+            return Response({'error': 'Entry not found'}, status=status.HTTP_404_NOT_FOUND)
+        return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@api_view(['POST'])
+def teacher_reject_special_entry(request, entry_id):
+    """Reject a special entry request (teacher only)"""
+    teacher_id = request.data.get('teacher_id')
+    
+    if not teacher_id:
+        return Response({'error': 'Teacher ID required'}, status=status.HTTP_400_BAD_REQUEST)
+    
+    try:
+        teacher = Teacher.objects.get(id=teacher_id)
+        
+        from .models import SpecialEntryRequest
+        entry = SpecialEntryRequest.objects.select_related('student').get(id=entry_id)
+        
+        # Verify student belongs to this teacher
+        if entry.student.teacher != teacher:
+            return Response({
+                'error': 'Entry does not belong to your student'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        # Check if already processed
+        if entry.status != 'PENDING':
+            return Response({
+                'error': f'Entry already {entry.status.lower()}'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Reject the entry
+        entry.status = 'REJECTED'
+        entry.reviewed_at = timezone.now()
+        entry.save()
+        
+        from .serializers import SpecialEntryRequestSerializer
+        serializer = SpecialEntryRequestSerializer(entry)
+        return Response({
+            'success': True,
+            'message': 'Special entry rejected',
+            'entry': serializer.data
+        })
+        
+    except Teacher.DoesNotExist:
+        return Response({'error': 'Teacher not found'}, status=status.HTTP_404_NOT_FOUND)
+    except Exception as e:
+        from .models import SpecialEntryRequest
+        if not SpecialEntryRequest.objects.filter(id=entry_id).exists():
+            return Response({'error': 'Entry not found'}, status=status.HTTP_404_NOT_FOUND)
+        return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

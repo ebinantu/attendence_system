@@ -8,6 +8,25 @@ function Dashboard() {
     const navigate = useNavigate();
 
     useEffect(() => {
+        // Check authentication
+        const checkAuth = () => {
+            const token = localStorage.getItem("adminToken");
+            if (!token) {
+                navigate("/admin/login", { replace: true });
+            }
+        };
+
+        checkAuth();
+
+        // Also check on popstate (back button)
+        window.addEventListener('popstate', checkAuth);
+
+        return () => {
+            window.removeEventListener('popstate', checkAuth);
+        };
+    }, [navigate]);
+
+    useEffect(() => {
         fetchStats();
     }, []);
 
@@ -129,7 +148,7 @@ function Dashboard() {
                             fontWeight: "500"
                         }}
                     >
-                        ➕ Add New Student
+                        Add New Student
                     </button>
                     <button
                         onClick={() => navigate("/mark-attendance")}
@@ -144,7 +163,7 @@ function Dashboard() {
                             fontWeight: "500"
                         }}
                     >
-                        📷 Mark Attendance
+                        Mark Attendance
                     </button>
                     <button
                         onClick={() => navigate("/students")}
@@ -159,7 +178,7 @@ function Dashboard() {
                             fontWeight: "500"
                         }}
                     >
-                        👥 View All Students
+                        View All Students
                     </button>
                     <button
                         onClick={() => navigate("/attendance-history")}
@@ -174,7 +193,7 @@ function Dashboard() {
                             fontWeight: "500"
                         }}
                     >
-                        📊 Attendance History
+                        Attendance History
                     </button>
                 </div>
             </div>

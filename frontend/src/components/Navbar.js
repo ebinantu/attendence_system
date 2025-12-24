@@ -10,7 +10,14 @@ export default function Navbar() {
     const handleLogout = () => {
         localStorage.removeItem("adminToken");
         localStorage.removeItem("adminInfo");
-        navigate("/admin/login");
+
+        // Prevent back button from accessing logged-in pages
+        window.history.pushState(null, null, window.location.href);
+        window.onpopstate = function () {
+            window.history.pushState(null, null, window.location.href);
+        };
+
+        navigate("/admin/login", { replace: true });
     };
 
     return (
@@ -56,8 +63,8 @@ export default function Navbar() {
                 </div>
             </div>
 
-            {isLoggedIn && (
-                <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
+                {isLoggedIn && (
                     <div style={{
                         display: 'flex',
                         alignItems: 'center',
@@ -96,6 +103,8 @@ export default function Navbar() {
                             </div>
                         </div>
                     </div>
+                )}
+                {isLoggedIn && (
                     <button
                         onClick={handleLogout}
                         style={{
@@ -115,8 +124,8 @@ export default function Navbar() {
                     >
                         Logout
                     </button>
-                </div>
-            )}
+                )}
+            </div>
         </nav>
     );
 }

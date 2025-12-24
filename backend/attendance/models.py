@@ -103,15 +103,17 @@ class Attendance(models.Model):
         ('ON_TIME', 'On Time'),
         ('LATE', 'Late'),
         ('SPECIAL', 'Special Entry'),
+        ('MANUAL', 'Manual'),
     ]
     
     student = models.ForeignKey(Student, on_delete=models.CASCADE)
-    timestamp = models.DateTimeField(auto_now_add=True)
+    timestamp = models.DateTimeField()  # Changed from auto_now_add=True to allow manual setting
     status = models.CharField(max_length=20, default="Present")
     entry_type = models.CharField(max_length=10, choices=ENTRY_TYPE_CHOICES, default='ON_TIME')
     is_late = models.BooleanField(default=False)
     attendance_window = models.ForeignKey(AttendanceWindow, on_delete=models.SET_NULL, null=True, blank=True)
     special_entry = models.ForeignKey('SpecialEntryRequest', on_delete=models.SET_NULL, null=True, blank=True)
+    notes = models.TextField(blank=True, null=True)
     
     class Meta:
         ordering = ['-timestamp']
