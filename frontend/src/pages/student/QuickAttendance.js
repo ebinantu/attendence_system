@@ -65,12 +65,16 @@ export default function QuickAttendance() {
         }
 
         const video = videoRef.current;
+        const canvas = canvasRef.current;
+
         video.onloadedmetadata = () => {
-            // Set canvas to match the displayed video size (640px width)
+            // Set canvas to match the displayed video size exactly (640px width as set in inline style)
             const displayWidth = 640;
-            const scale = displayWidth / video.videoWidth;
-            canvasRef.current.width = displayWidth;
-            canvasRef.current.height = video.videoHeight * scale;
+            const aspectRatio = video.videoHeight / video.videoWidth;
+            const displayHeight = displayWidth * aspectRatio;
+
+            canvas.width = displayWidth;
+            canvas.height = displayHeight;
         };
 
         setIsScanning(true);
@@ -119,34 +123,54 @@ export default function QuickAttendance() {
     const drawBoxes = (faces) => {
         const canvas = canvasRef.current;
         const video = videoRef.current;
+
+        if (!canvas || !video) return;
+
         const ctx = canvas.getContext("2d");
         ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-        // Calculate scale factor to convert from video dimensions to display dimensions
+        // Calculate scale factor from actual video size to canvas/display size
         const scale = canvas.width / video.videoWidth;
 
         faces.forEach(face => {
             const [x1, y1, x2, y2] = face.bbox;
-            const isMatched = face.matched;
 
-            // Scale the coordinates to match the display size
-            const scaledX1 = x1 * scale;
-            const scaledY1 = y1 * scale;
-            const scaledX2 = x2 * scale;
-            const scaledY2 = y2 * scale;
+            // Determine box color based on status
+            let boxColor = "#f44336";  // Red for unknown/spoof
+            let labelText = face.name;
+
+            if (face.name === "Spoof") {
+                boxColor = "#D32F2F";  // Dark red for spoof
+                labelText = "⚠️ Spoof Detected";
+            } else if (face.matched) {
+                boxColor = "#4CAF50";  // Green for matched
+            }
+
+            // Scale the coordinates to match the canvas size
+            const scaledX = x1 * scale;
+            const scaledY = y1 * scale;
+            const scaledWidth = (x2 - x1) * scale;
+            const scaledHeight = (y2 - y1) * scale;
 
             // Draw box
-            ctx.strokeStyle = isMatched ? "#4CAF50" : "#f44336";
+            ctx.strokeStyle = boxColor;
             ctx.lineWidth = 3;
-            ctx.strokeRect(scaledX1, scaledY1, scaledX2 - scaledX1, scaledY2 - scaledY1);
+            ctx.strokeRect(scaledX, scaledY, scaledWidth, scaledHeight);
 
-            // Draw name label
-            ctx.font = "20px Arial";
-            ctx.fillStyle = isMatched ? "#4CAF50" : "#f44336";
-            ctx.fillText(face.name, scaledX1, scaledY1 - 10);
+            // Draw name label with background
+            ctx.font = "bold 18px Arial";
+            ctx.fillStyle = boxColor;
+
+            // Draw background for text
+            const textWidth = ctx.measureText(labelText).width;
+            ctx.fillRect(scaledX, scaledY - 30, textWidth + 10, 25);
+
+            // Draw text
+            ctx.fillStyle = "#FFFFFF";
+            ctx.fillText(labelText, scaledX + 5, scaledY - 10);
 
             // Update last recognized info
-            if (isMatched && face.name !== "Unknown") {
+            if (face.matched && face.name !== "Unknown" && face.name !== "Spoof") {
                 setLastRecognized({
                     name: face.name,
                     time: new Date()
@@ -218,8 +242,24 @@ export default function QuickAttendance() {
                 setMessage(response.data.error || "Face not recognized");
             }
         } catch (error) {
-            setFeedback("unknown");
-            setMessage("✗ Error marking attendance. Please try again.");
+            // Check if it's a spoof detection error (403 status)
+            if (error.response && error.response.status === 403) {
+                setFeedback("spoof");
+                setMessage("🚫 Spoof detected – attendance not allowed! Please use your real face, not a photo or screen.");
+            } else if (error.response && error.response.data) {
+                // Handle other specific feedback types
+                const feedbackType = error.response.data.feedback;
+                if (feedbackType === "spoof") {
+                    setFeedback("spoof");
+                    setMessage("🚫 Spoof detected – attendance not allowed! Please use your real face, not a photo or screen.");
+                } else {
+                    setFeedback(feedbackType || "unknown");
+                    setMessage(error.response.data.error || "✗ Error marking attendance. Please try again.");
+                }
+            } else {
+                setFeedback("unknown");
+                setMessage("✗ Error marking attendance. Please try again.");
+            }
         } finally {
             setLoading(false);
         }
@@ -231,6 +271,8 @@ export default function QuickAttendance() {
                 return "#4CAF50";
             case "late":
                 return "#FF9800";
+            case "spoof":
+                return "#D32F2F";  // Dark red for spoof detection
             case "unknown":
             case "warning":
                 return "#f44336";
@@ -393,6 +435,9 @@ export default function QuickAttendance() {
                 </ol>
                 <p style={{ marginTop: "15px", marginBottom: 0, fontSize: "14px", color: "#666" }}>
                     <strong>Note:</strong> Green boxes = Recognized faces | Red boxes = Unknown faces
+                </p>
+                <p style={{ marginTop: "10px", marginBottom: 0, fontSize: "14px", color: "#d32f2f" }}>
+                    <strong>⚠️ Liveness Verification:</strong> Photos and video replays will be detected and rejected. Please use your real face.
                 </p>
             </div>
         </div>

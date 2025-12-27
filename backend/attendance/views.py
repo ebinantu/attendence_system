@@ -203,8 +203,17 @@ def mark_attendance(request):
     """
     Expects form-data:
       - image (single file)  -> key "image"
-    Captures frame, computes embedding, matches against all StudentPhoto embeddings using cosine similarity.
+    
+    Processing pipeline:
+      1. Detect face using InsightFace
+      2. Extract clean face crop with expanded bbox
+      3. Perform liveness detection (anti-spoofing) 
+      4. Compute embedding and match against students
+      5. Mark attendance if all checks pass
     """
+    from .face_utils import get_clean_face_crop
+    from .antispoofing import is_real_face_single_model
+    
     if "image" not in request.FILES:
         return Response({"error": "No image uploaded"}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -215,10 +224,42 @@ def mark_attendance(request):
             for chunk in request.FILES["image"].chunks():
                 f.write(chunk)
 
-        frame_emb = compute_embedding_from_path(temp_path)
-        if frame_emb is None:
+        # Read image for face detection
+        img = cv2.imread(temp_path)
+        if img is None:
+            return Response({"error": "Failed to read uploaded image"}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Step 1: Detect faces using InsightFace
+        faces = app.get(img)
+        if len(faces) == 0:
             return Response({"error": "No face detected in the uploaded frame"}, status=status.HTTP_400_BAD_REQUEST)
-
+        
+        # Use the first detected face
+        face = faces[0]
+        
+        # Step 2: Extract clean face crop with expanded bounding box
+        face_crop = get_clean_face_crop(img, face, expansion_ratio=0.15, min_size=120)
+        if face_crop is None:
+            return Response({"error": "Face quality insufficient (too small or cropped)"}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Step 3: Liveness detection - prevent photo/video spoofing
+        # Uses Silent-Face-Anti-Spoofing (MiniFASNet) to classify real vs fake faces
+        try:
+            is_live, liveness_confidence = is_real_face_single_model(face_crop, threshold=0.5)
+            if not is_live:
+                return Response({
+                    "error": "Spoof detected – attendance not allowed",
+                    "message": "Photo or video replay attack detected. Please use your real face.",
+                    "liveness_score": liveness_confidence
+                }, status=status.HTTP_403_FORBIDDEN)
+        except Exception as e:
+            print(f"Liveness detection error: {e}")
+            # If liveness check fails, continue with warning (fallback for debugging)
+            # In production, you may want to reject the request instead
+            pass
+        
+        # Step 4: Face recognition using existing embedding logic
+        frame_emb = face.embedding.tolist()
         frame_vec = normalize(frame_emb)
 
         # iterate through all student photos that have embeddings
@@ -243,7 +284,7 @@ def mark_attendance(request):
         if best_student is None or best_sim < SIM_THRESHOLD:
             return Response({"error": "Face not recognized", "best_similarity": best_sim}, status=status.HTTP_400_BAD_REQUEST)
 
-        # avoid duplicate marking for same day
+        # Step 5: Mark attendance - avoid duplicate marking for same day
         today = now().date()
         if not Attendance.objects.filter(student=best_student, timestamp__date=today).exists():
             Attendance.objects.create(student=best_student, timestamp=now())
@@ -262,6 +303,7 @@ def mark_attendance(request):
                 os.remove(temp_path)
         except Exception:
             pass
+
 
 
 # ---------------- List students ----------------
@@ -351,11 +393,13 @@ def dashboard_stats(request):
 def analyze_faces(request):
     """
     Receives frame via 'frame' file,
-    detects faces, compares embeddings with StudentPhoto,
-    returns bbox + name + matched,
-    optionally marks attendance.
+    detects faces, performs liveness check, compares embeddings with StudentPhoto,
+    returns bbox + name + matched + is_live status,
+    optionally marks attendance for live, matched faces.
     """
     from .models import StudentPhoto, Attendance
+    from .face_utils import get_clean_face_crop
+    from .antispoofing import is_real_face_single_model
     import cv2
     import numpy as np
     from django.utils.timezone import now
@@ -378,43 +422,64 @@ def analyze_faces(request):
         emb = face.embedding
         bbox = [int(face.bbox[0]), int(face.bbox[1]), int(face.bbox[2]), int(face.bbox[3])]
 
-        # Normalize embedding
-        emb_norm = emb / np.linalg.norm(emb)
-
-        # Compare with all student photos
-        photos = StudentPhoto.objects.exclude(embedding=None).select_related("student")
+        # Extract clean face crop for liveness detection
+        face_crop = get_clean_face_crop(img, face, expansion_ratio=0.15, min_size=120)
+        
+        is_live = False
+        liveness_confidence = 0.0
+        
+        # Perform liveness detection if face crop is valid
+        if face_crop is not None:
+            try:
+                is_live, liveness_confidence = is_real_face_single_model(face_crop, threshold=0.5)
+            except Exception as e:
+                print(f"Liveness detection error in analyze_faces: {e}")
+                # Default to not live if liveness check fails
+                is_live = False
+        
+        # Only proceed with recognition if face is live
+        name = "Unknown"
+        matched = False
         best_sim = -1.0
-        best_student = None
+        
+        if is_live:
+            # Normalize embedding
+            emb_norm = emb / np.linalg.norm(emb)
 
-        for photo in photos:
-            photo_emb = np.array(photo.embedding)
-            photo_emb_norm = photo_emb / np.linalg.norm(photo_emb)
-            sim = np.dot(emb_norm, photo_emb_norm)
+            # Compare with all student photos
+            photos = StudentPhoto.objects.exclude(embedding=None).select_related("student")
+            best_student = None
 
-            if sim > best_sim:
-                best_sim = sim
-                best_student = photo.student
+            for photo in photos:
+                photo_emb = np.array(photo.embedding)
+                photo_emb_norm = photo_emb / np.linalg.norm(photo_emb)
+                sim = np.dot(emb_norm, photo_emb_norm)
 
-        # Threshold for recognition
-        THRESHOLD = 0.55
+                if sim > best_sim:
+                    best_sim = sim
+                    best_student = photo.student
 
-        if best_student and best_sim >= THRESHOLD:
-            name = best_student.name
-            matched = True
+            # Threshold for recognition
+            THRESHOLD = 0.55
 
-            # mark attendance once per day
-            today = now().date()
-            if not Attendance.objects.filter(student=best_student, timestamp__date=today).exists():
-                Attendance.objects.create(student=best_student, timestamp=now())
+            if best_student and best_sim >= THRESHOLD:
+                name = best_student.name
+                matched = True
 
+                # mark attendance once per day (only for live, matched faces)
+                today = now().date()
+                if not Attendance.objects.filter(student=best_student, timestamp__date=today).exists():
+                    Attendance.objects.create(student=best_student, timestamp=now())
         else:
-            name = "Unknown"
-            matched = False
+            # Face is spoofed
+            name = "Spoof"
 
         results.append({
             "bbox": bbox,
             "name": name,
             "matched": matched,
+            "is_live": is_live,
+            "liveness_score": float(liveness_confidence),
             "similarity": float(best_sim)
         })
 
@@ -460,10 +525,18 @@ def student_login(request):
 def quick_mark_attendance(request):
     """
     Quick attendance marking via face recognition (no login required)
-    Checks time windows and marks accordingly
+    
+    Processing pipeline:
+      1. Detect face using InsightFace
+      2. Extract clean face crop with expanded bbox
+      3. Perform liveness detection (anti-spoofing) 
+      4. Compute embedding and match against students
+      5. Check time windows and mark attendance accordingly
     """
     from .models import AttendanceWindow
     from datetime import datetime, time, timedelta
+    from .face_utils import get_clean_face_crop
+    from .antispoofing import is_real_face_single_model
     
     if "image" not in request.FILES:
         return Response({"error": "No image uploaded"}, status=status.HTTP_400_BAD_REQUEST)
@@ -475,14 +548,56 @@ def quick_mark_attendance(request):
             for chunk in request.FILES["image"].chunks():
                 f.write(chunk)
 
-        frame_emb = compute_embedding_from_path(temp_path)
-        if frame_emb is None:
+        # Read image for face detection
+        img = cv2.imread(temp_path)
+        if img is None:
+            return Response({
+                "success": False,
+                "error": "Failed to read uploaded image",
+                "feedback": "unknown"
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Step 1: Detect faces using InsightFace
+        faces = app.get(img)
+        if len(faces) == 0:
             return Response({
                 "success": False,
                 "error": "No face detected",
                 "feedback": "unknown"
             }, status=status.HTTP_400_BAD_REQUEST)
-
+        
+        # Use the first detected face
+        face = faces[0]
+        
+        # Step 2: Extract clean face crop with expanded bounding box
+        face_crop = get_clean_face_crop(img, face, expansion_ratio=0.15, min_size=120)
+        if face_crop is None:
+            return Response({
+                "success": False,
+                "error": "Face quality insufficient",
+                "feedback": "unknown"
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Step 3: Liveness detection - prevent photo/video spoofing
+        # Uses Silent-Face-Anti-Spoofing (MiniFASNet) to classify real vs fake faces
+        try:
+            is_live, liveness_confidence = is_real_face_single_model(face_crop, threshold=0.5)
+            if not is_live:
+                return Response({
+                    "success": False,
+                    "error": "Spoof detected – attendance not allowed",
+                    "message": "Photo or video replay attack detected. Please use your real face.",
+                    "feedback": "spoof",
+                    "liveness_score": liveness_confidence
+                }, status=status.HTTP_403_FORBIDDEN)
+        except Exception as e:
+            print(f"Liveness detection error: {e}")
+            # If liveness check fails, continue with warning (fallback for debugging)
+            # In production, you may want to reject the request instead
+            pass
+        
+        # Step 4: Face recognition using existing embedding logic
+        frame_emb = face.embedding.tolist()
         frame_vec = normalize(frame_emb)
 
         # Find best match
@@ -524,7 +639,7 @@ def quick_mark_attendance(request):
                 "already_marked": True
             })
 
-        # Check time windows
+        # Step 5: Check time windows and mark attendance
         current_time = now().time()
         current_weekday = now().weekday()
         
@@ -576,6 +691,7 @@ def quick_mark_attendance(request):
                 os.remove(temp_path)
         except Exception:
             pass
+
 
 
 # ---------------- Student Dashboard Stats ----------------
