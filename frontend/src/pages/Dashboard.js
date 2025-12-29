@@ -151,21 +151,6 @@ function Dashboard() {
                         Add New Student
                     </button>
                     <button
-                        onClick={() => navigate("/mark-attendance")}
-                        style={{
-                            padding: "15px 20px",
-                            backgroundColor: "#2196F3",
-                            color: "white",
-                            border: "none",
-                            borderRadius: "6px",
-                            cursor: "pointer",
-                            fontSize: "14px",
-                            fontWeight: "500"
-                        }}
-                    >
-                        Mark Attendance
-                    </button>
-                    <button
                         onClick={() => navigate("/students")}
                         style={{
                             padding: "15px 20px",

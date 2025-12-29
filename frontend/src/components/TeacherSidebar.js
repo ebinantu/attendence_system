@@ -60,6 +60,12 @@ export default function TeacherSidebar() {
                 </div>
 
                 <div style={{ marginBottom: '8px' }}>
+                    <Link to="/teacher/todays-attendance" style={linkStyle("/teacher/todays-attendance")}>
+                        <span>Today's Attendance</span>
+                    </Link>
+                </div>
+
+                <div style={{ marginBottom: '8px' }}>
                     <Link to="/teacher/students" style={linkStyle("/teacher/students")}>
                         <span>View Students</span>
                     </Link>

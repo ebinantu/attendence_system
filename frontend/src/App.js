@@ -26,6 +26,7 @@ import MySpecialEntries from "./pages/student/MySpecialEntries";
 // Teacher Module
 import TeacherLogin from "./pages/teacher/TeacherLogin";
 import TeacherDashboard from "./pages/teacher/TeacherDashboard";
+import TeacherTodaysAttendance from "./pages/teacher/TeacherTodaysAttendance";
 import TeacherStudents from "./pages/teacher/TeacherStudents";
 import TeacherStudentDetail from "./pages/teacher/TeacherStudentDetail";
 import TeacherAttendanceReport from "./pages/teacher/TeacherAttendanceReport";
@@ -71,6 +72,7 @@ function App() {
         {/* Teacher Routes with Teacher Layout */}
         <Route path="/teacher/login" element={<TeacherLogin />} />
         <Route path="/teacher/dashboard" element={<TeacherLayout><TeacherDashboard /></TeacherLayout>} />
+        <Route path="/teacher/todays-attendance" element={<TeacherLayout><TeacherTodaysAttendance /></TeacherLayout>} />
         <Route path="/teacher/students" element={<TeacherLayout><TeacherStudents /></TeacherLayout>} />
         <Route path="/teacher/student/:id" element={<TeacherLayout><TeacherStudentDetail /></TeacherLayout>} />
         <Route path="/teacher/attendance-report" element={<TeacherLayout><TeacherAttendanceReport /></TeacherLayout>} />

@@ -212,6 +212,68 @@ def teacher_dashboard(request):
 
 
 @api_view(['GET'])
+def teacher_todays_attendance(request):
+    """Get today's attendance records for teacher's students only"""
+    teacher_id = request.GET.get('teacher_id')
+    
+    if not teacher_id:
+        return Response({'error': 'Teacher ID required'}, status=status.HTTP_400_BAD_REQUEST)
+    
+    try:
+        teacher = Teacher.objects.get(id=teacher_id)
+        
+        # Get today's date
+        today = timezone.now().date()
+        
+        # Get all students assigned to this teacher
+        all_students = teacher.students.all().order_by('name')
+        
+        # Get today's attendance for teacher's students
+        todays_attendance = Attendance.objects.filter(
+            student__teacher=teacher,
+            timestamp__date=today
+        ).select_related('student')
+        
+        # Create a dict of students who marked attendance
+        present_student_ids = set(att.student.id for att in todays_attendance)
+        
+        # Build response with attendance details
+        attendance_list = []
+        for att in todays_attendance:
+            attendance_list.append({
+                'id': att.id,
+                'student_id': att.student.id,
+                'student_name': att.student.name,
+                'student_reg_no': att.student.reg_no,
+                'timestamp': att.timestamp.isoformat(),
+                'entry_type': att.entry_type,
+                'is_late': att.is_late
+            })
+        
+        # Build absent students list
+        absent_students = []
+        for student in all_students:
+            if student.id not in present_student_ids:
+                absent_students.append({
+                    'id': student.id,
+                    'name': student.name,
+                    'reg_no': student.reg_no
+                })
+        
+        return Response({
+            'date': today.isoformat(),
+            'total_students': all_students.count(),
+            'present_count': len(attendance_list),
+            'absent_count': len(absent_students),
+            'attendance_records': attendance_list,
+            'absent_students': absent_students
+        })
+    
+    except Teacher.DoesNotExist:
+        return Response({'error': 'Teacher not found'}, status=status.HTTP_404_NOT_FOUND)
+
+
+@api_view(['GET'])
 def my_students(request):
     """Get students assigned to logged-in teacher"""
     teacher_id = request.GET.get('teacher_id')

@@ -72,10 +72,12 @@ export default function TeacherLogin() {
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        fontSize: '36px',
                         color: 'white'
                     }}>
-                        👨‍🏫
+                        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="12" cy="7" r="4"></circle>
+                        </svg>
                     </div>
                     <h2 style={{ margin: '0 0 8px 0', fontSize: '28px', color: '#333' }}>
                         Teacher Login

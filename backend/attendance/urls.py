@@ -55,6 +55,7 @@ urlpatterns = [
     # Teacher authentication & features
     path('teacher/login/', teacher_views.teacher_login),
     path('teacher/dashboard/', teacher_views.teacher_dashboard),
+    path('teacher/todays-attendance/', teacher_views.teacher_todays_attendance),
     path('teacher/my-students/', teacher_views.my_students),
     path('teacher/attendance-history/', teacher_views.teacher_attendance_history),
     path('teacher/mark-attendance/', teacher_views.teacher_mark_attendance),
