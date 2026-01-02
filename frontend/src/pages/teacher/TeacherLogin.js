@@ -193,49 +193,7 @@ export default function TeacherLogin() {
                     </button>
                 </form>
 
-                {/* Footer Links */}
-                <div style={{
-                    marginTop: '25px',
-                    paddingTop: '20px',
-                    borderTop: '1px solid #e0e0e0',
-                    textAlign: 'center'
-                }}>
-                    <p style={{ margin: '0 0 10px 0', fontSize: '13px', color: '#666' }}>
-                        Different role?
-                    </p>
-                    <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
-                        <button
-                            onClick={() => navigate('/admin/login')}
-                            style={{
-                                padding: '8px 16px',
-                                backgroundColor: 'transparent',
-                                color: '#667eea',
-                                border: '1px solid #667eea',
-                                borderRadius: '6px',
-                                fontSize: '13px',
-                                cursor: 'pointer',
-                                fontWeight: '500'
-                            }}
-                        >
-                            Admin Login
-                        </button>
-                        <button
-                            onClick={() => navigate('/student/login')}
-                            style={{
-                                padding: '8px 16px',
-                                backgroundColor: 'transparent',
-                                color: '#667eea',
-                                border: '1px solid #667eea',
-                                borderRadius: '6px',
-                                fontSize: '13px',
-                                cursor: 'pointer',
-                                fontWeight: '500'
-                            }}
-                        >
-                            Student Login
-                        </button>
-                    </div>
-                </div>
+
             </div>
         </div>
     );

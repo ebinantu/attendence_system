@@ -212,7 +212,7 @@ def mark_attendance(request):
       5. Mark attendance if all checks pass
     """
     from .face_utils import get_clean_face_crop
-    from .antispoofing import is_real_face_single_model
+    from .antispoofing import is_real_face
     
     if "image" not in request.FILES:
         return Response({"error": "No image uploaded"}, status=status.HTTP_400_BAD_REQUEST)
@@ -245,7 +245,7 @@ def mark_attendance(request):
         # Step 3: Liveness detection - prevent photo/video spoofing
         # Uses Silent-Face-Anti-Spoofing (MiniFASNet) to classify real vs fake faces
         try:
-            is_live, liveness_confidence = is_real_face_single_model(face_crop, threshold=0.5)
+            is_live, liveness_confidence = is_real_face(face_crop, threshold=0.9)
             if not is_live:
                 return Response({
                     "error": "Spoof detected – attendance not allowed",
@@ -399,7 +399,7 @@ def analyze_faces(request):
     """
     from .models import StudentPhoto, Attendance
     from .face_utils import get_clean_face_crop
-    from .antispoofing import is_real_face_single_model
+    from .antispoofing import is_real_face
     import cv2
     import numpy as np
     from django.utils.timezone import now
@@ -431,7 +431,7 @@ def analyze_faces(request):
         # Perform liveness detection if face crop is valid
         if face_crop is not None:
             try:
-                is_live, liveness_confidence = is_real_face_single_model(face_crop, threshold=0.5)
+                is_live, liveness_confidence = is_real_face(face_crop, threshold=0.9)
             except Exception as e:
                 print(f"Liveness detection error in analyze_faces: {e}")
                 # Default to not live if liveness check fails
@@ -536,7 +536,7 @@ def quick_mark_attendance(request):
     from .models import AttendanceWindow
     from datetime import datetime, time, timedelta
     from .face_utils import get_clean_face_crop
-    from .antispoofing import is_real_face_single_model
+    from .antispoofing import is_real_face
     
     if "image" not in request.FILES:
         return Response({"error": "No image uploaded"}, status=status.HTTP_400_BAD_REQUEST)
@@ -581,7 +581,7 @@ def quick_mark_attendance(request):
         # Step 3: Liveness detection - prevent photo/video spoofing
         # Uses Silent-Face-Anti-Spoofing (MiniFASNet) to classify real vs fake faces
         try:
-            is_live, liveness_confidence = is_real_face_single_model(face_crop, threshold=0.5)
+            is_live, liveness_confidence = is_real_face(face_crop, threshold=0.9)
             if not is_live:
                 return Response({
                     "success": False,

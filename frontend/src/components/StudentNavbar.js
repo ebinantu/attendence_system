@@ -9,7 +9,14 @@ export default function StudentNavbar() {
     const handleLogout = () => {
         localStorage.removeItem("studentToken");
         localStorage.removeItem("studentInfo");
-        navigate("/student/login");
+
+        // Prevent back button from accessing logged-in pages
+        window.history.pushState(null, null, window.location.href);
+        window.onpopstate = function () {
+            window.history.pushState(null, null, window.location.href);
+        };
+
+        navigate("/student/login", { replace: true });
     };
 
     return (

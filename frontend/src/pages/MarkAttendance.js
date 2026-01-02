@@ -35,13 +35,25 @@ export default function MarkAttendance() {
         if (!isCameraOn) return alert("Start camera first!");
 
         const video = videoRef.current;
-        video.onloadedmetadata = () => {
-            // Set canvas to match the displayed video size (640px width)
-            const displayWidth = 640;
-            const scale = displayWidth / video.videoWidth;
-            canvasRef.current.width = displayWidth;
-            canvasRef.current.height = video.videoHeight * scale;
+        const canvas = canvasRef.current;
+
+        // Set canvas dimensions immediately since video is already playing
+        const setCanvasDimensions = () => {
+            if (video.videoWidth > 0 && video.videoHeight > 0) {
+                const displayWidth = 640;
+                const scale = displayWidth / video.videoWidth;
+                canvas.width = displayWidth;
+                canvas.height = video.videoHeight * scale;
+                return true;
+            }
+            return false;
         };
+
+        // Try to set dimensions immediately
+        if (!setCanvasDimensions()) {
+            // If video dimensions not ready yet, wait for them
+            video.onloadedmetadata = setCanvasDimensions;
+        }
 
         intervalRef.current = setInterval(() => captureFrame(), 450);
         setIsScanning(true);

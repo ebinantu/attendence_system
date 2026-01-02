@@ -14,6 +14,12 @@ export default function StudentLogin() {
         setError("");
         setLoading(true);
 
+        if (!studentId || !password) {
+            setError("Please enter both Student ID and Password");
+            setLoading(false);
+            return;
+        }
+
         try {
             const response = await axios.post("http://127.0.0.1:8000/api/student/login/", {
                 student_id: studentId,

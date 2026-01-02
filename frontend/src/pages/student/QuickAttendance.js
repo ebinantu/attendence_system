@@ -67,15 +67,26 @@ export default function QuickAttendance() {
         const video = videoRef.current;
         const canvas = canvasRef.current;
 
-        video.onloadedmetadata = () => {
-            // Set canvas to match the displayed video size exactly (640px width as set in inline style)
-            const displayWidth = 640;
-            const aspectRatio = video.videoHeight / video.videoWidth;
-            const displayHeight = displayWidth * aspectRatio;
+        // Set canvas dimensions immediately since video is already playing
+        // Don't rely on onloadedmetadata as it already fired when camera started
+        const setCanvasDimensions = () => {
+            if (video.videoWidth > 0 && video.videoHeight > 0) {
+                const displayWidth = 640;
+                const aspectRatio = video.videoHeight / video.videoWidth;
+                const displayHeight = displayWidth * aspectRatio;
 
-            canvas.width = displayWidth;
-            canvas.height = displayHeight;
+                canvas.width = displayWidth;
+                canvas.height = displayHeight;
+                return true;
+            }
+            return false;
         };
+
+        // Try to set dimensions immediately
+        if (!setCanvasDimensions()) {
+            // If video dimensions not ready yet, wait for them
+            video.onloadedmetadata = setCanvasDimensions;
+        }
 
         setIsScanning(true);
         setMessage("🔍 Scanning for faces...");

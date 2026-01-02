@@ -151,7 +151,7 @@ def predict_single_model(face_crop, model_path):
     return result
 
 
-def is_real_face(face_crop, threshold=0.5):
+def is_real_face(face_crop, threshold=0.9):
     """
     Determine if a face crop is real or spoofed using MiniFASNet.
     

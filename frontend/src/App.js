@@ -3,6 +3,9 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Layout from "./components/Layout";
 import StudentLayout from "./components/StudentLayout";
 import TeacherLayout from "./components/TeacherLayout";
+import ProtectedRoute from "./components/ProtectedRoute";
+import ProtectedStudentRoute from "./components/ProtectedStudentRoute";
+import ProtectedTeacherRoute from "./components/ProtectedTeacherRoute";
 
 import Dashboard from "./pages/Dashboard";
 import AddStudent from "./pages/AddStudent";
@@ -44,40 +47,44 @@ function App() {
         {/* Admin Login (No Layout) */}
         <Route path="/admin/login" element={<AdminLogin />} />
 
-        {/* Admin Routes with Admin Layout */}
-        <Route path="/" element={<Layout><Dashboard /></Layout>} />
-        <Route path="/add-student" element={<Layout><AddStudent /></Layout>} />
-        <Route path="/students" element={<Layout><StudentList /></Layout>} />
-        <Route path="/student/:id" element={<Layout><StudentProfile /></Layout>} />
-        <Route path="/edit-student/:id" element={<Layout><EditStudent /></Layout>} />
-        <Route path="/attendance-history" element={<Layout><AttendanceHistory /></Layout>} />
-        <Route path="/admin-calendar" element={<Layout><AdminCalendar /></Layout>} />
-        <Route path="/manage-requests" element={<Layout><ManageRequests /></Layout>} />
-        <Route path="/attendance-settings" element={<Layout><AttendanceSettings /></Layout>} />
+        {/* Admin Routes with Admin Layout - Protected */}
+        <Route path="/" element={<ProtectedRoute><Layout><Dashboard /></Layout></ProtectedRoute>} />
+        <Route path="/add-student" element={<ProtectedRoute><Layout><AddStudent /></Layout></ProtectedRoute>} />
+        <Route path="/students" element={<ProtectedRoute><Layout><StudentList /></Layout></ProtectedRoute>} />
+        <Route path="/student/:id" element={<ProtectedRoute><Layout><StudentProfile /></Layout></ProtectedRoute>} />
+        <Route path="/edit-student/:id" element={<ProtectedRoute><Layout><EditStudent /></Layout></ProtectedRoute>} />
+        <Route path="/attendance-history" element={<ProtectedRoute><Layout><AttendanceHistory /></Layout></ProtectedRoute>} />
+        <Route path="/admin-calendar" element={<ProtectedRoute><Layout><AdminCalendar /></Layout></ProtectedRoute>} />
+        <Route path="/manage-requests" element={<ProtectedRoute><Layout><ManageRequests /></Layout></ProtectedRoute>} />
+        <Route path="/attendance-settings" element={<ProtectedRoute><Layout><AttendanceSettings /></Layout></ProtectedRoute>} />
 
-        {/* Teacher Management (Admin) */}
-        <Route path="/teachers" element={<Layout><TeacherList /></Layout>} />
-        <Route path="/add-teacher" element={<Layout><AddTeacher /></Layout>} />
-        <Route path="/edit-teacher/:id" element={<Layout><EditTeacher /></Layout>} />
-        <Route path="/teacher/:id" element={<Layout><TeacherDetails /></Layout>} />
+        {/* Teacher Management (Admin) - Protected */}
+        <Route path="/teachers" element={<ProtectedRoute><Layout><TeacherList /></Layout></ProtectedRoute>} />
+        <Route path="/add-teacher" element={<ProtectedRoute><Layout><AddTeacher /></Layout></ProtectedRoute>} />
+        <Route path="/edit-teacher/:id" element={<ProtectedRoute><Layout><EditTeacher /></Layout></ProtectedRoute>} />
+        <Route path="/teacher/:id" element={<ProtectedRoute><Layout><TeacherDetails /></Layout></ProtectedRoute>} />
 
-        {/* Student Routes with Student Layout */}
+        {/* Student Login and Quick Attendance - Not Protected */}
         <Route path="/student/login" element={<StudentLayout><StudentLogin /></StudentLayout>} />
         <Route path="/student/quick-attendance" element={<StudentLayout><QuickAttendance /></StudentLayout>} />
-        <Route path="/student/dashboard" element={<StudentLayout><StudentDashboard /></StudentLayout>} />
-        <Route path="/student/calendar" element={<StudentLayout><AttendanceCalendar /></StudentLayout>} />
-        <Route path="/student/special-entry-form" element={<StudentLayout><SpecialEntryForm /></StudentLayout>} />
-        <Route path="/student/special-entries" element={<StudentLayout><MySpecialEntries /></StudentLayout>} />
 
-        {/* Teacher Routes with Teacher Layout */}
+        {/* Student Routes - Protected */}
+        <Route path="/student/dashboard" element={<ProtectedStudentRoute><StudentLayout><StudentDashboard /></StudentLayout></ProtectedStudentRoute>} />
+        <Route path="/student/calendar" element={<ProtectedStudentRoute><StudentLayout><AttendanceCalendar /></StudentLayout></ProtectedStudentRoute>} />
+        <Route path="/student/special-entry-form" element={<ProtectedStudentRoute><StudentLayout><SpecialEntryForm /></StudentLayout></ProtectedStudentRoute>} />
+        <Route path="/student/special-entries" element={<ProtectedStudentRoute><StudentLayout><MySpecialEntries /></StudentLayout></ProtectedStudentRoute>} />
+
+        {/* Teacher Login - Not Protected */}
         <Route path="/teacher/login" element={<TeacherLogin />} />
-        <Route path="/teacher/dashboard" element={<TeacherLayout><TeacherDashboard /></TeacherLayout>} />
-        <Route path="/teacher/todays-attendance" element={<TeacherLayout><TeacherTodaysAttendance /></TeacherLayout>} />
-        <Route path="/teacher/students" element={<TeacherLayout><TeacherStudents /></TeacherLayout>} />
-        <Route path="/teacher/student/:id" element={<TeacherLayout><TeacherStudentDetail /></TeacherLayout>} />
-        <Route path="/teacher/attendance-report" element={<TeacherLayout><TeacherAttendanceReport /></TeacherLayout>} />
-        <Route path="/teacher/manage-requests" element={<TeacherLayout><TeacherManageRequests /></TeacherLayout>} />
-        <Route path="/teacher/mark-attendance" element={<TeacherLayout><TeacherMarkAttendance /></TeacherLayout>} />
+
+        {/* Teacher Routes - Protected */}
+        <Route path="/teacher/dashboard" element={<ProtectedTeacherRoute><TeacherLayout><TeacherDashboard /></TeacherLayout></ProtectedTeacherRoute>} />
+        <Route path="/teacher/todays-attendance" element={<ProtectedTeacherRoute><TeacherLayout><TeacherTodaysAttendance /></TeacherLayout></ProtectedTeacherRoute>} />
+        <Route path="/teacher/students" element={<ProtectedTeacherRoute><TeacherLayout><TeacherStudents /></TeacherLayout></ProtectedTeacherRoute>} />
+        <Route path="/teacher/student/:id" element={<ProtectedTeacherRoute><TeacherLayout><TeacherStudentDetail /></TeacherLayout></ProtectedTeacherRoute>} />
+        <Route path="/teacher/attendance-report" element={<ProtectedTeacherRoute><TeacherLayout><TeacherAttendanceReport /></TeacherLayout></ProtectedTeacherRoute>} />
+        <Route path="/teacher/manage-requests" element={<ProtectedTeacherRoute><TeacherLayout><TeacherManageRequests /></TeacherLayout></ProtectedTeacherRoute>} />
+        <Route path="/teacher/mark-attendance" element={<ProtectedTeacherRoute><TeacherLayout><TeacherMarkAttendance /></TeacherLayout></ProtectedTeacherRoute>} />
       </Routes>
     </BrowserRouter>
   );

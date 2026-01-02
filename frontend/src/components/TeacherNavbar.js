@@ -10,7 +10,14 @@ export default function TeacherNavbar() {
     const handleLogout = () => {
         localStorage.removeItem('teacherToken');
         localStorage.removeItem('teacherData');
-        navigate('/teacher/login');
+
+        // Prevent back button from accessing logged-in pages
+        window.history.pushState(null, null, window.location.href);
+        window.onpopstate = function () {
+            window.history.pushState(null, null, window.location.href);
+        };
+
+        navigate('/teacher/login', { replace: true });
     };
 
     return (
