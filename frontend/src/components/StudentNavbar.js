@@ -39,14 +39,14 @@ export default function StudentNavbar() {
 
             <div style={{ display: "flex", gap: "15px", alignItems: "center" }}>
                 {!isLoggedIn ? (
-                    <Link to="/student/login" style={{
+                    <Link to="/" style={{
                         color: "white",
                         textDecoration: "none",
                         padding: "8px 16px",
                         backgroundColor: "#2196F3",
                         borderRadius: "4px"
                     }}>
-                        Login
+                     Back to Home
                     </Link>
                 ) : (
                     <button onClick={handleLogout} style={{

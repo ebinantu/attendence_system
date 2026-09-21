@@ -22,7 +22,7 @@ export default function AdminLogin() {
                 localStorage.setItem("adminInfo", JSON.stringify({ username: "admin", role: "admin" }));
 
                 // Redirect to dashboard
-                navigate("/");
+                navigate("/dashboard");
             } else {
                 setError("Invalid username or password");
             }

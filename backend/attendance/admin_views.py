@@ -71,6 +71,7 @@ def reject_special_entry(request, entry_id):
     """
     Reject a special entry request
     """
+    
     try:
         entry = SpecialEntryRequest.objects.get(id=entry_id)
         entry.status = 'REJECTED'

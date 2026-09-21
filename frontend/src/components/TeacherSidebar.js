@@ -58,7 +58,7 @@ export default function TeacherSidebar() {
                         <span>Dashboard</span>
                     </Link>
                 </div>
-
+               
                 <div style={{ marginBottom: '8px' }}>
                     <Link to="/teacher/todays-attendance" style={linkStyle("/teacher/todays-attendance")}>
                         <span>Today's Attendance</span>
@@ -82,7 +82,11 @@ export default function TeacherSidebar() {
                         <span>Manage Requests</span>
                     </Link>
                 </div>
-
+                <div style={{ marginBottom: '8px' }}>
+                    <Link to="/teacher/quick-attendance" style={linkStyle("/teacher/quick-attendance")}>
+                        <span>Quick Attendance</span>
+                    </Link>
+               </div>
                 <div style={{ marginBottom: '8px' }}>
                     <Link to="/teacher/mark-attendance" style={linkStyle("/teacher/mark-attendance")}>
                         <span>Manual Attendance</span>

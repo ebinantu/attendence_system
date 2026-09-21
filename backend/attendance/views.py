@@ -245,7 +245,7 @@ def mark_attendance(request):
         # Step 3: Liveness detection - prevent photo/video spoofing
         # Uses Silent-Face-Anti-Spoofing (MiniFASNet) to classify real vs fake faces
         try:
-            is_live, liveness_confidence = is_real_face(face_crop, threshold=0.9)
+            is_live, liveness_confidence = is_real_face(face_crop, threshold=0.6)
             if not is_live:
                 return Response({
                     "error": "Spoof detected – attendance not allowed",
@@ -391,12 +391,6 @@ def dashboard_stats(request):
 # ------------- MULTI-FACE ANALYSIS API -------------
 @api_view(["POST"])
 def analyze_faces(request):
-    """
-    Receives frame via 'frame' file,
-    detects faces, performs liveness check, compares embeddings with StudentPhoto,
-    returns bbox + name + matched + is_live status,
-    optionally marks attendance for live, matched faces.
-    """
     from .models import StudentPhoto, Attendance
     from .face_utils import get_clean_face_crop
     from .antispoofing import is_real_face
@@ -407,13 +401,11 @@ def analyze_faces(request):
     if "frame" not in request.FILES:
         return Response({"faces": []})
 
-    # Convert uploaded file to image
+    teacher_id = request.data.get("teacher_id")   # ✅ NEW
+
     frame_file = request.FILES["frame"]
     npimg = np.frombuffer(frame_file.read(), np.uint8)
     img = cv2.imdecode(npimg, cv2.IMREAD_COLOR)
-
-    # Use global app (avoid loading each time)
-    global app  # the same app as mark_attendance
 
     faces_detected = app.get(img)
     results = []
@@ -422,32 +414,32 @@ def analyze_faces(request):
         emb = face.embedding
         bbox = [int(face.bbox[0]), int(face.bbox[1]), int(face.bbox[2]), int(face.bbox[3])]
 
-        # Extract clean face crop for liveness detection
         face_crop = get_clean_face_crop(img, face, expansion_ratio=0.15, min_size=120)
-        
+
         is_live = False
         liveness_confidence = 0.0
-        
-        # Perform liveness detection if face crop is valid
+
         if face_crop is not None:
             try:
-                is_live, liveness_confidence = is_real_face(face_crop, threshold=0.9)
-            except Exception as e:
-                print(f"Liveness detection error in analyze_faces: {e}")
-                # Default to not live if liveness check fails
+                is_live, liveness_confidence = is_real_face(face_crop, threshold=0.6)
+            except Exception:
                 is_live = False
-        
-        # Only proceed with recognition if face is live
+
         name = "Unknown"
         matched = False
         best_sim = -1.0
-        
+
         if is_live:
-            # Normalize embedding
             emb_norm = emb / np.linalg.norm(emb)
 
-            # Compare with all student photos
-            photos = StudentPhoto.objects.exclude(embedding=None).select_related("student")
+            # ✅ FILTER BY TEACHER
+            photos = StudentPhoto.objects.exclude(
+                embedding=None
+            ).select_related("student")
+
+            if teacher_id:
+                photos = photos.filter(student__teacher_id=teacher_id)
+
             best_student = None
 
             for photo in photos:
@@ -459,19 +451,20 @@ def analyze_faces(request):
                     best_sim = sim
                     best_student = photo.student
 
-            # Threshold for recognition
             THRESHOLD = 0.55
 
             if best_student and best_sim >= THRESHOLD:
-                name = best_student.name
-                matched = True
+                # ✅ EXTRA SAFETY
+                if teacher_id and str(best_student.teacher_id) != str(teacher_id):
+                    name = "Unauthorized"
+                else:
+                    name = best_student.name
+                    matched = True
 
-                # mark attendance once per day (only for live, matched faces)
-                today = now().date()
-                if not Attendance.objects.filter(student=best_student, timestamp__date=today).exists():
-                    Attendance.objects.create(student=best_student, timestamp=now())
+                    today = now().date()
+                    if not Attendance.objects.filter(student=best_student, timestamp__date=today).exists():
+                        Attendance.objects.create(student=best_student, timestamp=now())
         else:
-            # Face is spoofed
             name = "Spoof"
 
         results.append({
@@ -484,8 +477,6 @@ def analyze_faces(request):
         })
 
     return Response({"faces": results})
-
-
 # ==================== STUDENT MODULE ENDPOINTS ====================
 
 # ---------------- Student Login ----------------
@@ -523,92 +514,60 @@ def student_login(request):
 # ---------------- Quick Mark Attendance (No Auth) ----------------
 @api_view(["POST"])
 def quick_mark_attendance(request):
-    """
-    Quick attendance marking via face recognition (no login required)
-    
-    Processing pipeline:
-      1. Detect face using InsightFace
-      2. Extract clean face crop with expanded bbox
-      3. Perform liveness detection (anti-spoofing) 
-      4. Compute embedding and match against students
-      5. Check time windows and mark attendance accordingly
-    """
     from .models import AttendanceWindow
-    from datetime import datetime, time, timedelta
+    from datetime import datetime, timedelta
     from .face_utils import get_clean_face_crop
     from .antispoofing import is_real_face
-    
-    if "image" not in request.FILES:
-        return Response({"error": "No image uploaded"}, status=status.HTTP_400_BAD_REQUEST)
 
-    # Save temporary file
+    if "image" not in request.FILES:
+        return Response({"error": "No image uploaded"}, status=400)
+
+    teacher_id = request.data.get("teacher_id")   # ✅ NEW
+
     temp_path = os.path.join(MEDIA_ROOT, "temp_quick_attendance.jpg")
+
     try:
         with open(temp_path, "wb+") as f:
             for chunk in request.FILES["image"].chunks():
                 f.write(chunk)
 
-        # Read image for face detection
         img = cv2.imread(temp_path)
         if img is None:
-            return Response({
-                "success": False,
-                "error": "Failed to read uploaded image",
-                "feedback": "unknown"
-            }, status=status.HTTP_400_BAD_REQUEST)
-        
-        # Step 1: Detect faces using InsightFace
+            return Response({"success": False, "error": "Invalid image"}, status=400)
+
         faces = app.get(img)
         if len(faces) == 0:
-            return Response({
-                "success": False,
-                "error": "No face detected",
-                "feedback": "unknown"
-            }, status=status.HTTP_400_BAD_REQUEST)
-        
-        # Use the first detected face
+            return Response({"success": False, "error": "No face detected"}, status=400)
+
         face = faces[0]
-        
-        # Step 2: Extract clean face crop with expanded bounding box
+
         face_crop = get_clean_face_crop(img, face, expansion_ratio=0.15, min_size=120)
         if face_crop is None:
-            return Response({
-                "success": False,
-                "error": "Face quality insufficient",
-                "feedback": "unknown"
-            }, status=status.HTTP_400_BAD_REQUEST)
-        
-        # Step 3: Liveness detection - prevent photo/video spoofing
-        # Uses Silent-Face-Anti-Spoofing (MiniFASNet) to classify real vs fake faces
-        try:
-            is_live, liveness_confidence = is_real_face(face_crop, threshold=0.9)
-            if not is_live:
-                return Response({
-                    "success": False,
-                    "error": "Spoof detected – attendance not allowed",
-                    "message": "Photo or video replay attack detected. Please use your real face.",
-                    "feedback": "spoof",
-                    "liveness_score": liveness_confidence
-                }, status=status.HTTP_403_FORBIDDEN)
-        except Exception as e:
-            print(f"Liveness detection error: {e}")
-            # If liveness check fails, continue with warning (fallback for debugging)
-            # In production, you may want to reject the request instead
-            pass
-        
-        # Step 4: Face recognition using existing embedding logic
-        frame_emb = face.embedding.tolist()
-        frame_vec = normalize(frame_emb)
+            return Response({"success": False, "error": "Poor face quality"}, status=400)
 
-        # Find best match
-        photos = StudentPhoto.objects.exclude(embedding=None).select_related("student")
+        try:
+            is_live, score = is_real_face(face_crop, threshold=0.6)
+            if not is_live:
+                return Response({"success": False, "error": "Spoof detected"}, status=403)
+        except Exception:
+            pass
+
+        frame_vec = normalize(face.embedding.tolist())
+
+        # ✅ FILTER BY TEACHER
+        photos = StudentPhoto.objects.exclude(
+            embedding=None
+        ).select_related("student")
+
+        if teacher_id:
+            photos = photos.filter(student__teacher_id=teacher_id)
+
         best_sim = -1.0
         best_student = None
 
         for photo in photos:
             try:
-                s_emb = photo.embedding
-                sim = cosine_similarity(frame_vec, s_emb)
+                sim = cosine_similarity(frame_vec, photo.embedding)
             except Exception:
                 continue
 
@@ -622,77 +581,38 @@ def quick_mark_attendance(request):
             return Response({
                 "success": False,
                 "error": "Face not recognized",
-                "feedback": "unknown",
-                "similarity": float(best_sim)
-            }, status=status.HTTP_400_BAD_REQUEST)
+                "similarity": best_sim
+            }, status=400)
 
-        # Check if already marked today
+        # ✅ EXTRA SAFETY
+        if teacher_id and str(best_student.teacher_id) != str(teacher_id):
+            return Response({
+                "success": False,
+                "error": "Student not assigned to this teacher"
+            }, status=403)
+
         today = now().date()
-        existing = Attendance.objects.filter(student=best_student, timestamp__date=today).first()
-        
-        if existing:
+
+        if Attendance.objects.filter(student=best_student, timestamp__date=today).exists():
             return Response({
                 "success": True,
                 "message": "Already marked today",
                 "student": best_student.name,
-                "feedback": "success",
                 "already_marked": True
             })
 
-        # Step 5: Check time windows and mark attendance
-        current_time = now().time()
-        current_weekday = now().weekday()
-        
-        active_windows = AttendanceWindow.objects.filter(is_active=True)
-        matching_window = None
-        is_late = False
-        
-        for window in active_windows:
-            # Check day of week
-            days = [int(d) for d in window.days_of_week.split(',')]
-            if current_weekday not in days:
-                continue
-                
-            # Check if within window
-            if window.start_time <= current_time <= window.end_time:
-                matching_window = window
-                # Check if late
-                grace_end = (datetime.combine(today, window.start_time) + 
-                           timedelta(minutes=window.grace_period_minutes)).time()
-                if current_time > grace_end:
-                    is_late = True
-                break
-        
-        # Create attendance record
-        entry_type = 'LATE' if is_late else 'ON_TIME'
-        feedback_type = 'late' if is_late else 'success'
-        
-        Attendance.objects.create(
-            student=best_student,
-            timestamp=now(),
-            entry_type=entry_type,
-            is_late=is_late,
-            attendance_window=matching_window
-        )
+        Attendance.objects.create(student=best_student, timestamp=now())
 
         return Response({
             "success": True,
-            "message": "Attendance marked successfully",
+            "message": "Attendance marked",
             "student": best_student.name,
-            "reg_no": best_student.reg_no,
-            "feedback": feedback_type,
-            "is_late": is_late,
             "similarity": float(best_sim)
         })
 
     finally:
-        try:
-            if os.path.exists(temp_path):
-                os.remove(temp_path)
-        except Exception:
-            pass
-
-
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
 
 # ---------------- Student Dashboard Stats ----------------
 @api_view(["GET"])
